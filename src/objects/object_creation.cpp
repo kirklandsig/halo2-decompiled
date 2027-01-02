@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Creates an object from its placement and adds it to the map and the physics world.
+// Creates an object from its placement. It joins the map if a structure is loaded.
 // Start at object_new_from_placement. It allocates the object and its extra blocks, then calls the
 // object's types to finish setting it up. The failure paths at the end undo creation and free the object.
 
@@ -175,7 +175,7 @@ long __stdcall object_new_from_placement(void *creation)
 			flags_set_bit(&object->object_flags, _object_has_lightmap_models_bit,
 				object_get_lightmap_models(result, &lightmap_render_index, &lightmap_collision_index));
 
-			// Start outside the map and unattached to any other object.
+			// Start unattached and without a cluster.
 			header->cluster_index = NONE;
 			object->leaf_index = NONE;
 			object->location.cluster_index = NONE;
@@ -225,7 +225,7 @@ long __stdcall object_new_from_placement(void *creation)
 			{
 				if (model->node_count >= k_minimum_node_count)
 					node_count = model->node_count;
-				// What is drawn can have more nodes than the model says. The console writes them over the rest of the object.
+				// Extra render nodes can overwrite the next block if only the model's node count is reserved.
 				PORT_ONLY(node_count = node_count_with_drawn_nodes(model, node_count);)
 				if (model->region_count >= k_minimum_region_count)
 					region_count = model->region_count;
@@ -249,8 +249,8 @@ long __stdcall object_new_from_placement(void *creation)
 				}
 			}
 
-			// The common datum records a size and offset for each block. The tag counts
-			// here are read as unsigned low words. Both orientation arrays need 16-byte alignment.
+			// The common datum records a size and offset for each block. Attachment and tint counts
+			// use unsigned low words. Both orientation arrays need 16-byte alignment.
 			bool has_creation_capacity = object_memory_append(result, (long)offsetof(s_object_common_datum, attachments_size),
 				(word)(DEFINITION_COUNT_LOW(definition, attachments) * (long)sizeof(s_object_attachment_slot)),
 				k_object_byte_alignment_bits) &&
@@ -323,7 +323,7 @@ long __stdcall object_new_from_placement(void *creation)
 						object_add_to_clusters(result, placement->has_location ? (long)&placement->location : 0);
 					}
 
-					// Add the finished pose to physics before starting widgets and effects.
+					// Add any physics component before starting widgets and effects.
 					// Widgets are antennas, cloth and liquids attached to the object.
 					object_adjust_node_matrices(result);
 					object_wake_with_parents(result);

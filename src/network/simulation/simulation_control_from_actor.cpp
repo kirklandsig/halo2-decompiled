@@ -17,7 +17,7 @@
 
 // Packs the actor's controls and the unit's weapon activity into a simulation control packet.
 // The target direction becomes yaw and pitch in radians. Only horizontal throttle goes into the packet.
-// Reading the weapons clears their pending dry fire flags, the marks left by a pull on an empty weapon.
+// Reading each trigger's first barrel clears any dry fire flag left by a rejected shot.
 // @retail 0x824d0
 void simulation_control_from_actor_state(const byte *input_data, s_simulation_control_packet *output, long object_index)
 {

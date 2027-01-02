@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
-// The agent for a multisphere (up to eight spheres in one shape) and a triangle reports a point on the rounded
-// triangle for each sphere within tolerance.
+// The agent for a multisphere (up to eight spheres in one shape) and a triangle reports one
+// point per sphere below tolerance. The face test extends slightly past the edges.
 // It measures distances in world space using the triangle terms cached at creation.
-// The terms are edge and area measures that turn a point into weights for the three corners.
+// Three terms give the corner weights and one scales the face normal.
 
 #include "physlib_multisphere_triangle.h"
 #include "physlib_timer_marks.h"
@@ -46,13 +46,13 @@ public:
 	virtual void add_contact(s_physlib_multisphere_closest_contact const *contact) {}
 };
 
-// Reports a point on the rounded triangle for every sphere whose surface separation is strictly below tolerance.
+// Reports a point offset along the normal by the triangle radius for each computed gap below tolerance.
 // The cached terms depend on edge lengths, dot products and area, which survive the rigid transform.
 // @retail 0x2f7f10
 void c_physlib_multisphere_triangle_agent::get_closest_points(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
 {
 	physlib_timer_try_append("TtMultiSphereTriangle");
-	// The dispatcher supplies untyped bodies in multisphere, triangle order.
+	// The triangle-first agent swaps the bodies before calling.
 	s_physlib_multisphere_query_body const *multisphere_side =
 		(s_physlib_multisphere_query_body const *)multisphere_body;
 	s_physlib_multisphere_query_body const *triangle_side = (s_physlib_multisphere_query_body const *)triangle_body;

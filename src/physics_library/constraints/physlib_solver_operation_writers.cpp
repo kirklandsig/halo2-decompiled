@@ -24,14 +24,12 @@ struct s_physlib_joint_operation_header
 };
 CHECK_SIZE(s_physlib_joint_operation_header, k_physlib_operation_header_size);
 
-// Returns the angular row that lies index rows after this one.
 // @retail 0x31c520
 s_physlib_angular_row_cursor *s_physlib_angular_row_cursor::offset(long index)
 {
 	return this + index;
 }
 
-// Returns the linear row that lies index rows after this one.
 // @retail 0x31c530
 s_physlib_linear_row_cursor *s_physlib_linear_row_cursor::offset(long index)
 {

@@ -1,5 +1,5 @@
 // The game adds an entity, such as a rigid body, to the simulation world.
-// It first makes room if the world is full and can request that the entity start asleep.
+// It tries to free space in a full world and can request that the entity start asleep.
 
 #include "base_definitions.h"
 #include "physlib_components.h"
@@ -23,7 +23,7 @@ void physlib_enforce_entity_limit(long component_index);
 // A sleep request is queued only for a body alone in an active, non-fixed simulation island, the group of bodies
 // solved together. Finally, the game checks islands marked for recovery after a change in overflow memory use.
 // Recovery can give selected client copies fixed motion or request deletion of other objects.
-// Client copies are a client's copies of objects that the host controls.
+// A client copy has a simulation entity on a distributed client.
 // @retail 0x1c39c0
 void __stdcall physlib_world_add_entity(void *entity, bool starts_asleep)
 {

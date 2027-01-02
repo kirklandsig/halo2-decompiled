@@ -68,7 +68,6 @@ CHECK_LAYOUT(offsetof(c_physlib_shape_list_agent_swapped, children) +
 // @retail 0x2ee1c0 destructor c_physlib_shape_list_agent_swapped
 // @retail 0x2ee190 deleting c_physlib_shape_list_agent_swapped
 
-// Creates the agent for a pair whose second body holds the list.
 // @retail 0x2ee1d0
 c_physlib_collection_agent_base *__cdecl physlib_shape_list_agent_create_swapped(
 	c_physlib_child_dispatch_shape **other, s_physlib_list_parent_body const *list_body,

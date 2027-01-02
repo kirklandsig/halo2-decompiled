@@ -1,5 +1,5 @@
 /* A tree collision agent tests a body against a shape that holds a tree of child shapes. It keeps one entry
-   per child that overlaps the other shape's search box. This header declares its two factories, their
+   per key from the last search. This header declares its two factories, their
    registration and the switch that lets an agent reuse its list of children. */
 
 #ifndef PHYSLIB_TREE_AGENT_H
@@ -12,8 +12,7 @@ struct s_physlib_collision_dispatcher;
 /* Allows a tree agent to skip an overlap search and use its previous child list.
    A fresh search still keeps agents for keys that remain in the list.
    Reuse starts enabled. The game disables it before stepping the physics world and when removing scenery.
-   Breaking a surface also disables reuse because the children can change while the bounds stay put.
-   Nothing enables it again. */
+   Breaking a surface also disables reuse. No caller enables it again. */
 extern bool g_physlib_tree_agent_reuse_enabled;
 
 /* Returns a new collision agent for the ordinary order, with the tree second.

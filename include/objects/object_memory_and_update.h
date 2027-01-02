@@ -78,7 +78,6 @@ bool __fastcall object_definition_request_without_bitmaps(long definition_index)
    Use object_get_damage_owner to account for drivers and controlled units. */
 void __fastcall object_get_owner(long object_index, s_damage_owner *owner);
 
-/* Checks whether an object holds an animation state. */
 bool __fastcall object_has_animation_state(long object_index);
 
 /* Checks whether an object keeps the orientations of its nodes. */
@@ -94,8 +93,8 @@ void __fastcall object_claim_scenario_name(long object_index, short name_index);
 /* Takes an object out of a chain of siblings that starts at the given link. */
 void __fastcall object_sibling_list_unlink(long *list, long object_index);
 
-/* Takes the scenario object name away from an object and clears every entry of g_object_indices_by_name that holds
-   the object. Does nothing if its name is NONE. */
+/* Removes the object's name and clears its entries in g_object_indices_by_name up to the
+   scenario's name count. Does nothing if its name is NONE. */
 void __fastcall object_release_scenario_name(long object_index);
 
 /* Sets up widgets (antennas, cloth and liquids) and attachment slots. Projectiles get no widgets.
@@ -152,7 +151,7 @@ void __stdcall object_relink_attached_lights(
 void __stdcall object_update_after_physics(long object_index);
 
 /* Ticks awake objects before physics and returns true to keep the object and its ancestors awake.
-   Skips the subtree if asleep (false) or awake but attached this tick (true).
+   Skips the subtree if asleep (false) or flagged as newly attached (true).
    A pending post-physics update can keep the object awake even on false. */
 bool __stdcall object_tick_before_physics(long object_index);
 

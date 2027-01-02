@@ -51,7 +51,7 @@ struct s_result_name
 };
 
 // The rules of the game variant (s_game_variant). Of the named fields the upload leaves out the header, the rule
-// flags, the player and life limits and the weapon respawn rate. What menu setting 0x0e controls is unknown.
+// flags, the player and life limits and the weapon respawn rate.
 struct s_vr_source
 {
 	long variant_header;
@@ -62,7 +62,7 @@ struct s_vr_source
 	long score_limit;
 	long round_time_limit;
 	byte skipped_menu_setting_0e_and_gap[0x74 - 0x58];
-	long menu_setting_0f;                      /* 0 through 16, default 16. What it sets is unknown. */
+	long menu_setting_0f;                      /* 0 through 16, default 16. */
 	long living_player_limit;
 	long starting_lives;
 	long respawn_time;
@@ -160,7 +160,7 @@ struct s_ppr_source
 	byte skipped_campaign_and_playlist_settings[0xec - 0x58];
 	s_result_campaign_levels furthest_levels;
 	s_con_source controller_settings;
-	byte skipped_bytes_before_appearance[0x118 - 0x104];  // What they hold is unknown.
+	byte skipped_bytes_before_appearance[0x118 - 0x104];
 	s_pap_source appearance;
 	byte remaining_profile[sizeof(s_player_profile) - 0x120];
 };
@@ -648,7 +648,7 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 			/* As in the original, the game copies 45 shorts from a row of seven into space for sixteen.
 			   The excess runs into the next two packed categories. The next pass writes over it, so each
 			   category ends up with its first sixteen shorts, although its count says 45. The excess of
-			   the last category stays in the two spare slots after it.
+			   the last category stays in the first two of 19 spare slots.
 			   For the last category of the last player, 38 of the shorts come from the player pairs. */
 			packed_shorts_write(&packed->player_rows[i].damage_categories[j].count,
 				packed->player_rows[i].damage_categories[j].statistics,
@@ -704,7 +704,7 @@ struct s_grs_mac_source
 
 // The results of a game as packed_grs_write reads them, from g_game_results.valid on. The upload omits the
 // valid, final and is_incomplete flags. s_match_player_rating_collection in online_session_and_ratings.cpp
-// starts at the same place but does without the events and machine addresses.
+// starts there too. The ratings code uses a separate view for the machines.
 struct s_grs_source
 {
 	byte valid;

@@ -46,7 +46,7 @@ struct s_online_player_data_globals
 	long presence_task_index;
 	long friends_task_index;
 	long clan_members_task_index;
-	/* Network time in milliseconds when the last roster lookup began. It starts at zero without a clan. */
+	/* Network time in milliseconds of the last roster lookup attempt. Zero at setup without a clan. */
 	long clan_members_time;
 	/* friends_list_reset closes these three tasks, but nothing starts them. */
 	long unused_task_indices[3];
@@ -62,7 +62,7 @@ struct s_online_player_data_globals
 	s_local_clan_cache local_clan;
 };
 
-/* One row of the clan list in display order. player_index is the index of the player's entry in
+/* One row of the clan list in display order. player_index is the player's handle in
    clan_members_list. clan_members_sort sorts these references instead of moving the members in the list. */
 struct s_friend_player_reference
 {

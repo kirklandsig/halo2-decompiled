@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Estimates how far a collision shape reaches from its origin, and its smallest and largest width.
+// Estimates reach and width limits. The upper limit helps set the sweep threshold.
 // Begin at physlib_shape_get_dimensions, the last function of the file. It calls physlib_shape_accumulate_extents,
 // which follows nested transforms and collects width limits across child shapes.
 // Each shape kind supplies its own estimate of the distance from the origin to its outer edge.

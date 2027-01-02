@@ -25,9 +25,9 @@ static inline long object_get_root_parent(long object_index)
 	return parent_index;
 }
 
-// Gives the velocity, at the object's position, of the platform that carries it, and returns true. If no active
-// platform qualifies, it returns false and the output stays unchanged.
-// The root parent identifies the platform for this tick or the last. The object's own world
+// Gives the velocity at the object's position from the platform's active slot and returns true.
+// If no slot qualifies, it returns false and the output stays unchanged.
+// The root supplies the platform index if either carry flag is set. The object's own world
 // position determines the velocity due to rotation. Callers can require the rotates_riders flag.
 // @retail 0x109e00
 bool object_get_platform_velocity(long object_index, vector3f *velocity, bool require_rotates_riders)

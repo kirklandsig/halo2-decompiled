@@ -37,7 +37,7 @@ enum e_session_manager_state
 
 /* How matchmaking goes and why it ended. The party's host publishes it as the lobby status code, and
    the lobby reports failures and cancellations. Confirming a departure suppresses the cancellation message.
-   The game never sets 11 or 16. */
+   Decoders accept 11 and 16. */
 enum e_matchmaking_status
 {
 	_matchmaking_status_none,              /* the lobby has cleared the last one */
@@ -86,7 +86,7 @@ enum e_joining_state_result
 	_session_join_result_full,
 	_session_join_result_closed,
 	_session_join_result_other_version,
-	_session_join_result_other_network,     /* The target uses System Link while this machine is online, or the reverse. */
+	_session_join_result_other_network,     /* Expected online if logged on, System Link otherwise. */
 	_session_join_result_unused_11,         /* the menus handle it, but the session never selects it */
 	_session_join_result_in_match,          /* the target looks for a match, starts one or plays one */
 	_session_join_result_target_joining,
@@ -157,7 +157,7 @@ CHECK_OFFSET(s_session_request, join_request, 0x18);
 CHECK_OFFSET(s_session_request, score, 0x1c4);
 
 /* The match host keeps a queue of incoming requests and a roster of the parties it has admitted.
-   c_network_session_listener in network_session_host_and_peers.cpp calls the first four methods
+   network_session_host_and_peers.cpp calls the first four through c_network_session_listener
    with pointers for the sender and player ID. */
 class c_session_client
 {
@@ -303,7 +303,7 @@ public:
 	void finish_search_timing(bool succeeded);
 	void finish_hosting_timing(bool succeeded);
 
-	byte was_host_on_enter; /* Becoming party host during the search ends matchmaking. */
+	byte was_host_on_enter; /* A party host that entered as a peer ends the search. */
 	byte unknown11[3];
 	/* What the host prepares before it searches. s_matchmaking_setup names the rest of the block. */
 	union
@@ -400,8 +400,8 @@ CHECK_OFFSET(s_matchmaking_setup, host_downstream_bandwidth, 0x94c);
 CHECK_OFFSET(s_matchmaking_setup, has_all_levels_and_ratings, 0x954);
 CHECK_SIZE(s_matchmaking_setup, 0x964);
 
-/* Keep the finished match as the destination only while it is in post-game mode
-   and the party waits for or requests a match start. Otherwise leave the match. */
+/* Stay in post-game while the party waits for or requests a match start. Otherwise
+   leave. Only the party host updates the destination for a live match. */
 class c_session_state_post_match : public c_session_state
 {
 public:
@@ -480,7 +480,7 @@ public:
 	byte is_target_ready;
 	bool has_started_connection;
 	byte unknownfa[2];
-	long party_transfer_start_time; /* Network time in ms when the host signalled the move. */
+	long party_transfer_start_time; /* Network time in ms when the host signaled the move. */
 	long party_ready_time; /* Network time in ms when the party reached the target. */
 	long join_result;               /* an e_joining_state_result */
 };
@@ -611,7 +611,7 @@ bool __fastcall matchmaking_get_player_counts(
 
 /* Check round registration for party members in the live match. A status of none has no effect.
    A member registering or already registered delays the party's stop request.
-   Any registration failure ends matchmaking immediately. */
+   Any other status counts as a registration failure. */
 void __fastcall matchmaking_check_stop_request(c_session_state_matchmaking *state);
 
 /* Begin leaving an open match. Peers request departure at once.

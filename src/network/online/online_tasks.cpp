@@ -41,7 +41,7 @@ const s_machine_address g_online_development_address_table[2] =
 };
 bool g_online_is_development_machine;
 
-// Creates the online task pool, checks the console address and clears the clan name cache.
+// Creates the task pool, checks the console address and resets clan entries and task index.
 // @retail 0x6b3e0
 void online_tasks_initialize(void)
 {
@@ -653,7 +653,7 @@ long online_task_get_description(long task_index)
 }
 
 // Sets g_online_is_development_machine by checking the console's network address.
-// Development machines use test files in online storage.
+// These machines use "test" for shared game files.
 // @retail 0x6bfa0
 void online_check_development_address(void)
 {
@@ -789,7 +789,7 @@ HRESULT online_task_update(s_online_operation_record *task)
 			break;
 		case XONLINETASK_S_SUCCESS:
 			{}
-			// The original's code has a case of its own for success. Other successful results also finish the task.
+			// The original's code has a case of its own for success. Unlisted successes also finish the task.
 		default:
 			task->flags = (task->flags & ~_online_task_started_flag) | _online_task_finished_flag;
 			break;
@@ -877,7 +877,6 @@ bool online_get_logon_status(long *status)
 	return valid;
 }
 
-// Tells whether the logon to the online service is established.
 // @retail 0x6c7e0
 bool online_is_logged_on()
 {
@@ -1123,7 +1122,7 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
 		case _online_task_type_change_users:
 			online_change_logon_task_update(task);
 			break;
-		// The friends list restarts on errors other than disconnection.
+		// Try to restart friends on errors other than disconnection.
 		case _online_task_type_friends:
 		{
 			HRESULT status = online_task_update(task);
@@ -1154,7 +1153,6 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
 			break;
 		}
 	}
-	// Tasks that close themselves wait one update.
 	if (task->flags & _online_task_finished_flag)
 	{
 		if (task->flags & _online_task_closes_itself_flag)

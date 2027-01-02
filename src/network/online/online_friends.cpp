@@ -123,7 +123,7 @@ short online_friends_get_latest(long task_index, XONLINE_FRIEND *friends)
 	return count;
 }
 
-// Takes a friend off the list. Of the friend's state only the flag for a received request is sent.
+// While connected, requests removal with only the received request flag from the friend's state.
 // @retail 0x8cdf0
 void online_friends_remove(DWORD controller_index, const XONLINE_FRIEND *friend_record)
 {
@@ -273,7 +273,7 @@ PRIVATE __forceinline s_session_id *friend_invite_get_current_session_id(void)
 	return session_id;
 }
 
-/* Takes back the game invitation that a friend got to the current party session. When connected, the original
+/* Revokes a game invitation, even for a player outside the friends list. When connected, the original
    dereferences a null pointer if there is no live party session with a listing identifier. */
 // @retail 0x8cfe0
 void online_friends_cancel_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_record)
@@ -301,7 +301,7 @@ void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRI
 }
 
 // Answers a game invitation, even from a player outside the friends list. Here _game_invite_answer_never
-// asks the service to block future invitations from the sender. Opens a wait screen if the task starts.
+// sends XONLINE_PEER_ANSWER_NEVER. Opens a wait screen if the task starts.
 // If the service refuses the request, the new task stays allocated.
 // @retail 0x8d0b0
 void online_game_invite_answer(DWORD controller_index, const XONLINE_FRIEND *invite, long answer)
@@ -382,8 +382,8 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_record, s_fr
 		long signature = k_online_presence_signature;
 		if (!memcmp(presence, &signature, sizeof(word)))
 		{
-			// Codes 0 to 126 describe the activity, 127 onward the session. The upper end of each
-			// interval gives the time, so even code 0 displays as one minute. The other duration stays zero.
+			// Codes 0 to 126 describe the activity, 127 onward the session. Code 0 gives one minute.
+			// Both scales stop at 600 minutes. The other duration stays zero.
 			// Read by its place in the friend's record, not through presence, to match the original's code. So is
 			// the state below.
 			byte time = friend_record->StateData[offsetof(s_online_presence, encoded.time)];
@@ -405,7 +405,7 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_record, s_fr
 			else
 				status->session_minutes = k_presence_maximum_minutes;
 
-			// The game flag takes precedence over both unused activity bits.
+			// The game flag takes precedence over state bits 2 and 3.
 			byte flags = friend_record->StateData[offsetof(s_online_presence, encoded.state)];
 			if (flags & k_presence_in_game_flag)
 				status->state = (flags & k_presence_multiplayer_flag) ? _friend_presence_in_multiplayer :
@@ -418,7 +418,7 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_record, s_fr
 			else
 				status->state = _friend_presence_in_menus;
 
-			// Only the four-byte format defines the upper bits.
+			// Read upper bits only for four-byte records.
 			if (friend_record->StateDataSize == (long)sizeof(s_online_presence))
 			{
 				status->lobby_privacy = presence->lobby_privacy;

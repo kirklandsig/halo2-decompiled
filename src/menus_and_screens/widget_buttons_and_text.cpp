@@ -43,12 +43,11 @@ c_menu_push_button::c_menu_push_button(short button_index, word user_flags) :
 {
 }
 
-// Detaches the button's handlers and children. Only children allocated on the heap are destroyed.
+// Clears the handler and child lists. Only children allocated on the heap are destroyed.
 // The button's destructors have no code of their own.
 // @retail 0x237623 deleting c_menu_push_button
 // @retail 0x19b8b1 destructor c_menu_push_button
 
-// Returns the button's own text.
 // @retail 0x237607
 c_ui_text_base *c_menu_push_button::widget_get_text()
 {
@@ -283,7 +282,7 @@ void widget_button_apply_definition(c_menu_push_button *button)
 		{
 			text_flags = k_text_pulses_flag;
 		}
-		// The parent handles movement along each blocked axis.
+		// Blocked directions pass to the parent.
 		if (definition->navigation_block_flags & k_button_blocks_up_and_down_flag)
 		{
 			button->navigation_block_flags |= k_button_blocks_up_and_down_flag;
@@ -316,7 +315,6 @@ void widget_button_apply_definition(c_menu_push_button *button)
 	button->text.setup(buffer, font, &color, (short)text_flags, NONE, justification, NONE);
 }
 
-/* Returns the intro delay, or zero if the button has no definition. */
 // @retail 0x2540d3
 long c_menu_push_button::get_intro_delay()
 {

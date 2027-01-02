@@ -495,8 +495,8 @@ PRIVATE void font_cache_character_read_header_offset(s_font_character *character
 	character->state = _font_character_state_reading_header_offset;
 }
 
-// Brings the values of a damaged header into their limits. It also clears the language of the copied fonts, so that
-// the next start copies them from the disc again.
+// Clamps out-of-range dimensions and compressed size. Any correction clears the font cache
+// language in the preferences to request a fresh copy.
 // @retail 0x140e40
 PRIVATE void font_character_header_verify(s_font_character_header *header)
 {
@@ -537,8 +537,8 @@ PRIVATE void font_cache_character_wait_header_offset(s_font_character *character
 	}
 }
 
-// Starts reading the character's header. The offset table counts 16-byte units from the first
-// character. The header's pixels_offset counts bytes from the start of the file.
+// Starts reading the character's header. Its offset counts 16-byte units from 0x40400.
+// The header's pixels_offset counts bytes from the start of the file.
 // @retail 0x140f50
 PRIVATE void font_cache_character_read_header(s_font_character *character, bool wait)
 {

@@ -171,7 +171,6 @@ void c_physlib_collection_agent_swapped::physlib_collection_agent_update_filter(
 		(s_physlib_list_parent_body const *)collection_body, (c_physlib_child_dispatch_shape **)other, context);
 }
 
-// Creates the agent for a shape collection and another shape.
 // @retail 0x2ec9c0
 c_physlib_collection_agent *__cdecl physlib_collection_agent_create(s_physlib_list_parent_body const *collection_body, c_physlib_child_dispatch_shape **other, s_physlib_list_agent_context const *context, long manager)
 {
@@ -202,7 +201,6 @@ void c_physlib_collection_agent_swapped::physlib_collection_agent_linear_cast(s_
 	}
 }
 
-// Creates the agent for another shape and a shape collection.
 // @retail 0x2ecb80
 c_physlib_collection_agent_swapped *__cdecl physlib_collection_agent_create_swapped(c_physlib_child_dispatch_shape **other, s_physlib_list_parent_body const *collection_body, s_physlib_list_agent_context const *context, long manager)
 {

@@ -19,8 +19,8 @@
 /* How near to the marker object_find_child_at_marker looks for a child, in the parent node's coordinates. */
 #define k_child_marker_distance 1.0f
 
-// Moves the children on the source marker's node to another marker of the same object. Reattaching changes the
-// sibling chain, so the loop saves the next link first and stamps each child to avoid visiting it twice.
+// Tries to move children on the source marker's node to another marker of the same object. Reattaching changes
+// the sibling chain, so the loop saves the next link and stamps each child to avoid repeats.
 // Reattaching also clears the flag of a child that came with its parent's model variant.
 // @retail 0x13c5a0
 void object_children_reattach(
@@ -51,9 +51,9 @@ void object_children_reattach(
 	}
 }
 
-/* Fixes the object's rigid bodies in place or lets them move again. Script function 63
-   (hs_evaluate_object_physics) calls this.
-   A change rebuilds the object's physics component so its bodies take the new setting. */
+/* Sets or clears the override that fixes the object's rigid bodies in place.
+   Script function 63 (hs_evaluate_object_physics) calls this.
+   A change rebuilds the physics component if present. */
 // @retail 0x10ad40
 void object_set_fixed_motion(long object_index, bool fixed_motion)
 {

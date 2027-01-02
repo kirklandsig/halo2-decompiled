@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The game's side of the world of the physics library. A physics component links an object to its rigid bodies and
    joints. This file gives objects their components, rebuilds them, sets velocities, pushes bodies, wakes those near a
-   change and evicts objects when the world is too full. It marks the islands of objects that enter or leave the active
-   part of the level. It also allocates the simulation's memory and has the filter that decides which shapes touch, the
+   change and evicts objects when the world is too full. It marks islands as objects pass or fail the active
+   cluster test. It also allocates the simulation's memory and has the filter that decides which shapes touch, the
    test of a proposed position and a report of memory use whose text goes nowhere.
    Bodies on an island wake and sleep together. The game sets keyframed motion. Fixed bodies stay in place.
    Start at physlib_objects_rebuild for object attachment or physlib_enforce_entity_limit for eviction. */
@@ -381,7 +381,7 @@ bool physlib_is_rebuild_recent(void)
 	return result;
 }
 
-// The start of c_contact_shape_view in contact_shape.h. The marker compares as an unsigned word.
+// The start of c_contact_shape_view in contact_shape.h. The marker is an unsigned 32-bit value.
 struct s_physlib_shape_view
 {
 	byte unknown00[8];
@@ -583,7 +583,7 @@ void physlib_bsp_remove_body(void)
 }
 
 // Counts an eligible object toward the component limit and builds its physics component if components are enabled.
-// The caller detaches any old one first. Bipeds, vehicles, machines, crates and creatures are eligible unless they
+// Call with no component attached. Bipeds, vehicles, machines, crates and creatures are eligible unless they
 // wait for deletion. The root (the outermost object in the attachment chain) must be in a cluster.
 // If the object's physics is active, the new component enters the world.
 // @retail 0x1c35f0
@@ -801,7 +801,7 @@ void physlib_objects_rebuild(void)
 // As a signed long this is the lowest value, below every possible constraint count, including zero.
 #define k_physlib_initial_constraint_count 0x80000000
 
-// Each attempt admits the kinds of object before it as well. Garbage is debris that waits for cleanup.
+// Each attempt admits the kinds of object before it as well. Garbage means objects on the cleanup list.
 enum
 {
 	_physlib_evict_garbage = 0,
@@ -812,9 +812,8 @@ enum
 
 // Evicts objects until the world holds 846 entities or fewer. Insertion calls this when there are already 850,
 // and component_index spares the component that is coming in. Fixed and inactive islands come first.
-// A client copy (an object that the host controls) is only rebuilt with fixed motion, which can leave the count
-// unchanged. The console retries a failed final search. The PC skips nested calls and stops on that failure or
-// after 32 evictions that make no room.
+// Rebuilding a client copy with fixed motion can leave the count unchanged. The console retries a failed
+// final search. The PC skips nested calls and stops on that failure or after 32 evictions that make no room.
 // @retail 0x1c51c0
 void physlib_enforce_entity_limit(long component_index)
 {
@@ -846,7 +845,7 @@ void physlib_enforce_entity_limit(long component_index)
 		port_game_note("this level has more than 846 solid bodies at once, and none of them may go: they all stay");)
 }
 
-// The object flags at the start of s_object_common_datum, with the bit for debris on the garbage list.
+// The object flags at the start of s_object_common_datum, with the garbage list bit.
 struct s_physics_object_flags_view
 {
 	byte unknown000[4];
@@ -1007,7 +1006,7 @@ bool physlib_evict_object(long attempt, bool search_active_islands, bool include
 		else
 		{
 			// An optional impact effect marks the center of the object's bounds before removal. The default mode gives
-			// unknown marker names no fallback. Forced creation starts the effect even if its tag is deterministic.
+			// unknown marker names no fallback. Forced creation allows deterministic effects.
 			object = physics_object_get(search.candidate_object_index);
 			if (effect->effect_index != NONE)
 			{
@@ -1137,7 +1136,7 @@ void physlib_trim_crowded_islands()
 							break;
 					}
 
-					// The optional effect plays before the object leaves physics and the game requests its deletion.
+					// The game requests the optional effect before removing the object from physics.
 					if (selected_object_index != NONE)
 					{
 						s_physics_effect_globals *effects = g_globals_tag->physics_effect;
@@ -1416,7 +1415,6 @@ bool __stdcall physlib_object_apply_impulse(long object_index, long node_index, 
 			long indices[k_maximum_model_rigid_bodies];
 			long count;
 
-			// A node can limit the hit to one body.
 			if (node_index != NONE && root_index == object_index)
 			{
 				long index = physlib_component_find_node_body(root_index, node_index);
@@ -1602,7 +1600,7 @@ bool physlib_shape_has_contact(transform4x3f const *matrix, void *shape, long ex
 	info.collision_filter = filter;
 	component_matrix_frame(matrix, &info.transform);
 	c_contact_query_transform_volume *volume = new c_contact_query_transform_volume(&info);
-	// Mask exceptions during the query, then clear flags and restore default floating-point control.
+	// Mask exceptions, then clear their flags and restore the default x87 control word.
 	_control87(k_fpu_default_control, k_fpu_exception_mask);
 	_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
 	((c_contact_query_world *)g_physics_simulation_world)->add(volume);

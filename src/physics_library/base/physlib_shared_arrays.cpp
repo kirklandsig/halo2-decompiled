@@ -104,8 +104,8 @@ inline s_physlib_text_record_buffer::~s_physlib_text_record_buffer()
 // @retail 0x372800 destructor c_physlib_text_record_service
 // @retail 0x3727d0 deleting c_physlib_text_record_service
 
-// Makes the service with an empty list of pointers. The library's registration record calls it at startup.
-// That record is not in the source, so neither this function nor the next one has a visible caller.
+// Makes the service with an empty list of pointers. At startup physlib_registered_services_create
+// calls both factories through the records in physlib_service_records.h.
 // @retail 0x3726f0
 c_physlib_pointer_array_service *__cdecl physlib_pointer_array_service_create()
 {

@@ -266,7 +266,7 @@ void c_session_message_dispatcher::handle_host_handoff_acknowledge(const s_netwo
 }
 
 // Makes this machine the host when the current host confirms the handoff and this machine is the chosen successor.
-// If a game is running, the new host looks for a better one after it has taken over.
+// During play the new host seeks a better one unless it is leaving.
 // @retail 0x943d0
 void c_session_message_dispatcher::handle_host_transition(const s_session_id *message, long connection_index)
 {
@@ -512,7 +512,7 @@ static inline c_simulation_view *simulation_get_view_by_connection(long connecti
 
 // Most handlers for the simulation pass a message on only if the view has the right type, the role of the remote
 // machine. An authority view stands for the host and a client view for one of its clients. In a synchronous game
-// every machine runs the whole game in step with the host. In a distributed one the host decides and the others predict.
+// clients queue ticks from the host. In a distributed one the host decides and the others predict.
 
 // Passes on the state and ID with which the other machine sets up its end of the view.
 // @retail 0x94910

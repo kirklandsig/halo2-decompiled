@@ -7,7 +7,7 @@
    A body supplies a shape and its placement. Parent links trace a hit back to the root
    body, which has no parent. A collection child has a key that selects its shape.
    A wrapper's child inherits the wrapper's key.
-   The placement holds the previous and current centers of mass and the shape's world transform.
+   The world transform follows the previous and current centers of mass or the query bounds.
    The query classes below are views of the agents. Each exposes just the fields its query needs. */
 
 #ifndef PHYSLIB_AGENT_QUERIES_H
@@ -346,8 +346,8 @@ public:
 };
 
 /* Reports the point and normal of the closest contact between a capsule and a triangle if its
-   separation is strictly below tolerance. The search gives two candidate contacts and the closer one
-   counts. Ties select the second. */
+   separation is strictly below tolerance. The search gives up to two candidates. The closer
+   one counts. Ties select the second. */
 class c_physlib_capsule_triangle_distance
 {
 public:

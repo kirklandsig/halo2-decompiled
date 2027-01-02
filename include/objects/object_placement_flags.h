@@ -1,4 +1,4 @@
-/* Names three flags of an object: it is kept out of the level, it is in the map's clusters, its physics is active.
+/* Names three flags of an object: removal from the level, cluster registration and active physics.
    Clusters are the regions of the map, joined by portals. Scripts that move an object use the first two flags. The
    game reads the third through other views of the object.
    A change of level section can take a live object out of the level, and so can a unit that stows it. A script puts it

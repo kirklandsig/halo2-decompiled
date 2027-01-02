@@ -89,7 +89,6 @@ c_physlib_empty_shape::~c_physlib_empty_shape()
 {
 }
 
-// Identifies an inactive child as the empty shape.
 // @retail 0x1efad0
 long c_physlib_empty_shape::shape_kind()
 {
@@ -693,7 +692,6 @@ dword c_physlib_level_surface_collection::next_key(dword key) const
 
 #include <new>
 
-// Builds the empty shape in the caller's storage.
 c_physlib_object_base *surface_empty_shape(void *storage)
 {
 	return new (storage) c_physlib_empty_shape;

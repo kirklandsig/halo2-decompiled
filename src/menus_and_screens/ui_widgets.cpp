@@ -176,9 +176,9 @@ static inline void point3d_add_scaled_vector(point3f const *point, vector3f cons
 
 // Advances the animation to time, in milliseconds, and sets the widget's offset and opacity between two of its
 // keyframes. A screen that has finished opening goes on to its idle animation. One that has finished closing
-// is queued for removal if it is the root of the tree.
-// A nonpositive keyframe count or cycle time, or a start still ahead of the window manager's clock, ends the
-// transition at once, and then a closing child screen also goes on to its idle animation.
+// requests removal if it is the root of the tree.
+// With a nonpositive key count or cycle time, or a start still ahead, a screen skips to the end of its
+// transition. A closing child screen then goes idle too.
 // @retail 0x22e3cd
 void c_ui_widget::update(dword time)
 {
@@ -293,7 +293,6 @@ commit_frame:
 finished_advancing:
 		if (!remove_screen)
 		{
-			// between this keyframe and the next one
 			short next = animation.keyframe_index + animation.direction;
 			vector3f delta;
 			real t;
@@ -893,7 +892,6 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		}
 		else if (type == _ui_widget_list_row && kind == _widget_animation_idle)
 		{
-			/* an item of a list has the animation of the list's skin */
 			c_ui_item_list *list = (c_ui_item_list *)parent;
 			s_list_item_animation *item_animation = (s_list_item_animation *)list->get_item_animation(
 				has_focus_in_subtree() ? _list_item_gets_focus : _list_item_without_focus);
@@ -973,7 +971,6 @@ void c_ui_widget::start_animation(long kind)
 	build_animation(&animation, animation_index, kind);
 	if (type == _ui_widget_list_row)
 	{
-		// A row shares its own keyframes with everything in it.
 		set_subtree_animation(&animation);
 	}
 	else
@@ -1316,9 +1313,9 @@ c_ui_list_entry::c_ui_list_entry() :
 
 // @retail 0x231e40 deleting c_ui_list_entry
 
-// Handles list item input and returns true if the item or a parent handles it.
-// A or Start on a list row runs its handlers, requests the choice sound and passes
-// the event to the list, always returning true. Other events return the parent's answer.
+// Returns true if the list item or a parent handles the event.
+// With a list parent, A or Start runs the row's handlers, requests the choice sound and passes
+// the event to the list, then returns true. Other events return the parent's answer.
 // @retail 0x24ac05
 bool c_ui_list_entry::on_event(s_widget_event *event)
 {
@@ -1351,7 +1348,6 @@ bool c_ui_list_entry::has_record()
 	return datum_index != NONE;
 }
 
-/* a handler that takes no argument */
 class c_widget_delegate : public s_list_node
 {
 public:
@@ -1371,7 +1367,7 @@ enum
 	_focus_frame_after_focus
 };
 
-/* Sets the list item's child images to show where the focus is.
+/* Sets the frames of child images marked to show focus.
    Frame 0 marks the focused row, 1 the rows before it and 2 the rows after it.
    When a postgame list disables selection, the focused row also uses frame 2.
    Without focus, all rows use frame 1. */
@@ -1569,9 +1565,9 @@ void c_label_widget_base::widget_text_project_selection_bounds(short_rectangle2d
 /* draws a white outline around the bounds of every text; nothing in the game sets it */
 byte g_widget_text_outline_enabled;
 
-/* Draws the text in the box bounds, cut off at clip if one is given, with its codes replaced by the words and
-   pictures they stand for. A nonnegative text->cursor types out the text one character per delay. Before the
-   replacement the cursor character takes the place of the next character and ends the string there.
+/* Draws the text with its codes replaced by words and pictures. The clip defaults to the text box.
+   A nonnegative cursor advances at most one character per draw, even after several delays. Before
+   substitution the cursor character replaces the next character and ends the string there.
    The cursor advances even when pending glyphs prevent drawing. */
 // @retail 0x22cd48
 void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
@@ -1619,7 +1615,6 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 			}
 		}
 
-		/* the text as it is shown */
 		parse_text_substitutions(buffer, k_drawn_text_capacity);
 		if (text->flags & k_text_pulses_flag)
 		{

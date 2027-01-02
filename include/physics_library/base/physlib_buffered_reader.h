@@ -26,7 +26,7 @@ public:
 	int mark_limit;
 
 	/* Creates a buffered reader and takes a reference to source_.
-	   The buffer holds size_ bytes and starts on a 64-byte boundary.
+	   Requests size_ bytes with 64-byte alignment.
 	   The first read or skip can trigger a refill. */
 	c_physlib_buffered_reader(c_physlib_stream_reader *source_, long size_);
 	virtual ~c_physlib_buffered_reader();

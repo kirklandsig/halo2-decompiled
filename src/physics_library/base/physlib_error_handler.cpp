@@ -1,11 +1,11 @@
 // @flags /O2 /GL- /GX
 // The physics library's default error handler filters reports by ID and source location before dispatch.
-// A source location is the file and line of the code that reports. silence_location and unsilence_location add to and
-// take from its silence count, which all report levels share. The game formats reports that pass both filters,
+// A location is the reported file name and line. silence_location and unsilence_location add to and
+// take from its silence count, which all three report methods share. The game formats reports that pass both filters,
 // then discards the formatted text.
 // The first argument of show is the level. It selects the output function in physlib_report_dispatch.cpp.
-// Level 0 is an error. What sets levels 2 and 3 apart is unknown, because no output function writes anything.
-// The last argument of show has no effect.
+// Level 0 is an error. Levels 2 and 3 pass true and false respectively as the last argument of show.
+// That argument has no effect.
 #include "physlib_default_error_handler.h"
 
 enum
@@ -81,7 +81,7 @@ void c_physlib_default_error_handler::set_enabled(long id, bool enabled)
 }
 
 // Silences reports from a source location. Increments its silence count, adding an entry with count 1 if absent.
-// A new entry keeps the caller's file name pointer.
+// A new entry points into the caller's path.
 // @retail 0x2d8640
 void c_physlib_default_error_handler::silence_location(char const *file, long line)
 {
@@ -117,7 +117,7 @@ void c_physlib_default_error_handler::unsilence_location(char const *file, long 
 }
 
 // The next four functions repeat the two above for other slots of the virtual table. The number at the end of a name
-// is its slot. In the original, slots 6 through 8 all lead to silence_location and slots 9 through 11 to
+// is its slot. Slots 6 through 8 repeat the logic of silence_location and slots 9 through 11 that of
 // unsilence_location.
 void c_physlib_default_error_handler::silence_location_7(char const *file, long line)
 {

@@ -24,7 +24,7 @@ public:
 };
 
 /* The cast collector saves the position and normal. The fourth component of position holds the
-   separation at the start or the fraction of the path travelled for a hit along the way. */
+   separation at the start or the fraction of the path traveled for a hit along the way. */
 struct s_physlib_point_contact
 {
 	__m128 position;
@@ -86,7 +86,6 @@ public:
 		void *collision_output);
 	/* Releases the bounding agent and any inner agent before deleting itself. */
 	virtual void cleanup();
-	/* Reports whether the agent swaps the two bodies. */
 	virtual void is_swapped(bool *result);
 
 	/* Refresh the outer agent and any existing inner agent. */
@@ -134,8 +133,8 @@ c_physlib_bounding_volume_agent *__cdecl physlib_bounding_volume_agent_create(
 	s_physlib_child_query_body const *bounded_body, s_physlib_child_query_body const *other_body,
 	s_physlib_dispatch *const *input, void *manager);
 
-/* Cast the inner shape only if the bounding volume hits the other body along the path or already
-   touches it at the start. Pass the address of the dispatcher pointer at the start of the full
+/* Cast the inner shape only if the volume reports a sweep hit or a contact within tolerance
+   at the start. Pass the address of the dispatcher pointer at the start of the full
    linear cast query as input. start_collector may be null. */
 void __cdecl physlib_bounding_volume_query_linear_cast(
 	s_physlib_child_query_body const *bounded_body, s_physlib_child_query_body const *other_body,

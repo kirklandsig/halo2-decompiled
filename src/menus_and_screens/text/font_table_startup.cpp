@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The start of the fonts: they are copied to the utility drive (z:, room on the hard disk for copies) if needed,
-   and the font table is read. It names the font file of each text style (slot), 11 at most. Slots of the same name
+   and the font table is read. It names the file for each font slot, 11 at most. Slots of the same name
    share a file. The header of each file is loaded. There is room for 10: the port uses the first font for an
    eleventh file. */
 

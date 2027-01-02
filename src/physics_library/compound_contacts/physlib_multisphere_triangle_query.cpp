@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // This query finds contacts between a multisphere and a triangle without a collision agent.
 // It computes the triangle's barycentric terms once and tests all sphere centers in world space.
-// The terms are edge and area measures that turn a point into weights for the three corners.
+// Three terms give the corner weights and one scales the face normal.
 
 #include "physlib_timer_marks.h"
 #include "physlib_multisphere_query.h"
@@ -44,8 +44,8 @@ public:
 	virtual void add_contact(s_physlib_multisphere_query_contact const *contact) {}
 };
 
-// The timed query reports a point on the rounded triangle for every sphere whose surface
-// separation is below tolerance.
+// Report one point per sphere below tolerance, offset by the triangle radius.
+// The face test extends past the edges.
 // @retail 0x2f8110
 void __cdecl physlib_multisphere_triangle_closest_points(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
 {

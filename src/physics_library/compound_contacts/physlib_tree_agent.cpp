@@ -60,7 +60,7 @@ void c_physlib_reversed_bounded_agent::update_filter(
 }
 
 // This flag selects in-place updates. With the flag clear, the agent builds a temporary list.
-// Nothing sets the flag, so the game always uses physlib_child_agents_rebuild.
+// Nothing sets the flag, so fresh searches use physlib_child_agents_rebuild.
 bool g_physlib_tree_update_in_place;
 
 // The tree search returns unsigned child keys here. The agent stores each key in a signed long
@@ -190,7 +190,6 @@ __forceinline void physlib_child_agents_copy_backward(s_physlib_child_agent_entr
 	}
 }
 
-// Copies count child agent entries from the first entry to the last.
 __forceinline void physlib_child_agents_copy_forward(s_physlib_child_agent_entry *to, s_physlib_child_agent_entry const *from, int count)
 {
 	for (int i = 0; i < count; i++)
@@ -423,7 +422,6 @@ struct s_physlib_closeness_result
 };
 
 // Returns true if the two corners differ by at most the limit on each of the x, y and z axes.
-// A difference equal to the limit still passes.
 __forceinline s_physlib_closeness_result physlib_corner_is_within_limit(__m128 const &kept, __m128 fresh, float limit)
 {
 	__m128 difference = _mm_sub_ps(kept, fresh);

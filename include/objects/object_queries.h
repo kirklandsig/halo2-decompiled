@@ -33,7 +33,7 @@ s_location *object_get_root_location(long object_index, s_location *location);
    stored velocities even at rest. Either output may be NULL. */
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 
-/* Writes the number of model regions and the addresses of three arrays inside the live object, with one
+/* Writes the region count (minimum one) and three array addresses inside the live object, with one
    entry per region. A region is a model part. A permutation is one version of that part.
    The first two arrays hold one byte per region for the current permutation and the one saved at creation.
    The last holds one s_region_permutation_choice per region.

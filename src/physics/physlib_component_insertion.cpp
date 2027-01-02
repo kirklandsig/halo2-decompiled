@@ -27,8 +27,8 @@ byte *g_physlib_component_listener;
 
 // Adds the component's query volumes, bodies and joints to the physics world. Insertion can evict other objects.
 // Each body gets a listener for wake and sleep notifications. An object at rest asks for its bodies to start
-// asleep. The object's velocities are copied to the nonfixed bodies afterward. That wakes a sleeping body but
-// leaves a queued sleep request in place. The copy skips angular velocity when rotation is locked.
+// asleep. Copying the object's velocities to nonfixed bodies wakes sleepers. Awake bodies keep their
+// queued sleep requests. The copy skips angular velocity when rotation is locked.
 // @retail 0x1d1540
 void physlib_component_add_to_world(s_physlib_component *component)
 {
@@ -42,8 +42,8 @@ void physlib_component_add_to_world(s_physlib_component *component)
  {
   __declspec(align(16)) c_physlib_rigid_body_view *body = component->rigid_bodies.data[body_index].rigid_body;
   ((s_physlib_body_activation_registration_view *)body)->physlib_body_add_activation_listener(g_physlib_component_listener);
-  // Fixed and keyframed bodies skip contact reports.
-  // A zero delay reports every step.
+  // Fixed and keyframed bodies skip the contact listener.
+  // Delay counts skipped calls.
   if (TEST_FIELD_BIT(component->tracks_contacts) && !body->m_fixed && body->m_motion->kind_code() != _physlib_motion_kind_keyframed)
   {
    ((s_physlib_body_observer_list *)body)->physlib_body_add_contact_listener(

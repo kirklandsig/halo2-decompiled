@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* The page pool supplies the physics library's memory while the simulation runs. It groups blocks by size.
+/* The physics library tries the page pool first for runtime allocations. It groups blocks by size.
    This file sets the pool up and reports how much of its 118 pages is in use. */
 
 #include <string.h>

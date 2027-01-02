@@ -84,7 +84,7 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
 		long count = object->region_permutations_size / k_region_permutation_bytes;
 		memcpy(previous, regions, count);
 		// Wake the bodies near scenery of the scenario before its look changes, as it can supply collision surfaces.
-		// The low byte tells whether scenery_unregister has taken this object out of the surface lookup.
+		// scenery_unregister sets this bit even without a surface lookup entry.
 		if (header->type == _object_kind_scenery && object->scenario_placement_index != NONE &&
 			!(*(byte const *)&((s_scenery_object_datum *)object)->flags & k_scenery_unregistered_flag))
 			physlib_object_wake_neighbors(object_index);
@@ -132,7 +132,7 @@ void __stdcall object_region_change_damage_state(long object_index, long region_
 			(s_region_permutation_choice *)(regions + count * k_region_permutation_array_count);
 		memcpy(previous, regions, count);
 		// Wake the bodies near scenery of the scenario before its look changes, as it can supply collision surfaces.
-		// The low byte tells whether scenery_unregister has taken this object out of the surface lookup.
+		// scenery_unregister sets this bit even without a surface lookup entry.
 		if (header->type == _object_kind_scenery && object->scenario_placement_index != NONE &&
 			!(*(byte const *)&((s_scenery_object_datum *)object)->flags & k_scenery_unregistered_flag))
 			physlib_object_wake_neighbors(object_index);
@@ -238,7 +238,7 @@ bool object_get_tint_color(long object_index, long tint_index, point3f *color)
 }
 
 // Sets the base and current tint colors and returns true if the tint index is valid.
-// A successful change also refreshes the cached colors. An invalid index gives false.
+// A change updates the cache slot if present. An invalid index gives false.
 // @retail 0xbacc0
 bool object_change_color_store(long object_index, long tint_index, point3f const *color)
 {

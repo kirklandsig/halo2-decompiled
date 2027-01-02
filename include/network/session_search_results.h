@@ -77,7 +77,7 @@ struct s_network_search_globals
 	byte unknown05[3];
 	long session_capacity;        /* Requested slots. Kept while stopped so the search can restart. */
 	c_data_allocator *allocator;
-	long entry_count;          /* This counts allocated slots, including empty ones. */
+	long entry_count;          /* Slot count for this search, including empty slots. */
 	s_session_search_result *sessions;
 };
 CHECK_SIZE(s_network_search_globals, 0x18);

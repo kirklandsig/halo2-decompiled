@@ -21,7 +21,7 @@ enum
 struct s_matchmaking_hopper;
 
 /* A map with the rules to play on it (s_game_variant), and how often it is drawn in relation to the others.
-   names holds a UTF-16 map name for each language. */
+   One UTF-16 name per language, blank in presets. */
 struct s_matchmaking_hopper_map_entry
 {
 	long unknown000;
@@ -56,8 +56,8 @@ long __fastcall matchmaking_hopper_minimum_team_size(s_matchmaking_hopper *hoppe
 
 long __fastcall matchmaking_hopper_maximum_team_size(s_matchmaking_hopper *hopper);
 
-/* Return the largest and the smallest size of a party that forms a team of its own. Both limits are zero when the
-   hopper has no such teams. */
+/* Return the largest and the smallest size of a party team, or zero without party teams.
+   In type 4 a smaller party can join the same team. */
 long __fastcall matchmaking_hopper_maximum_party_team(s_matchmaking_hopper *hopper);
 
 long __fastcall matchmaking_hopper_minimum_party_team(s_matchmaking_hopper *hopper);
@@ -76,10 +76,9 @@ bool __fastcall matchmaking_hopper_is_party_limited(s_matchmaking_hopper *hopper
 /* True when a party of any size can join, up to one that fills the entire game. */
 bool __fastcall matchmaking_hopper_allows_any_party(s_matchmaking_hopper *hopper);
 
-/* True for games with teams. */
 bool __fastcall matchmaking_hopper_has_teams(s_matchmaking_hopper *hopper);
 
-/* True when the rules let a party form a team of its own. */
+/* True for clan teams or type 4 with party_team_limits. */
 bool __fastcall matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper);
 
 /* Returns the bottom of the continuous range of levels that can play with the given level.

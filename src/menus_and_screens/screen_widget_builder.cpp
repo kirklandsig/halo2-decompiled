@@ -327,9 +327,9 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 				list_layout_items(layout->panes[screen->current_pane_index].list, false);
 
 configure_list:
-				/* On a screen with dynamic panes, the list chooses the pane. Moving the focus calls select_pane through
-				   the screen's delegate. With notify_screen set, assign_items also calls select_pane directly
-				   if the screen exists and the focused row has a record.
+				/* With dynamic panes, list_notify_focus calls select_pane through the screen's
+				   delegate only for a row with a record. With notify_screen set, assign_items also calls
+				   select_pane directly if the screen exists and the focused row has a record.
 				   select_pane adds the low 16 bits of the focused record's index to first_pane_index. */
 				if (definition->has_dynamic_panes)
 				{
@@ -342,7 +342,6 @@ configure_list:
 				}
 			}
 
-			// Add the artwork and text after the controls.
 			screen_build_pane_widgets(screen);
 		}
 	}
@@ -484,7 +483,7 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 }
 
 /* Builds the screen: the title and subtitle, then the panes, then the widgets that several screens share.
-   For multiple panes, the layout's container supplies a child screen for each pane in order.
+   With a container and multiple panes, each pane gets a child screen in order.
    Without a container, a screen with dynamic panes starts on pane zero and lets its list choose
    which pane to show next. */
 // @retail 0x22f8df

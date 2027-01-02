@@ -65,7 +65,6 @@ bool __stdcall object_set_placement(long object_index, point3f const *position, 
 		bool no_position = position == 0;
 		physlib_object_sync_body_placement(object_index, no_position, force);
 	}
-	// update refreshes nodes and bounds. keep_partition preserves the original cluster entries.
 	if (update)
 		object_refresh_nodes_and_bounds(object_index);
 	if (in_clusters && !keep_partition)

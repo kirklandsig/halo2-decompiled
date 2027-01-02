@@ -46,7 +46,6 @@ struct s_physlib_manifold_contact_request
 class c_physlib_manifold_contact_owner
 {
 public:
-	/* This view never calls the contact manager's virtual destructor. */
 	virtual void unused_deleting_destructor() {}
 	virtual unsigned short add_contact(void const *body_a, void const *body_b,
 		void const *input, s_physlib_manifold_contact_request *contact) { return 0; }

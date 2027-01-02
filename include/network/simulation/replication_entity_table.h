@@ -75,7 +75,7 @@ void __fastcall replication_table_mark(s_replication_entity_table *entities, lon
 void __fastcall replication_table_take_ownership(s_replication_entity_table *entities);
 
 /* Attaches a channel and queues the creation of all local entities on it, except those marked for deletion.
-   The initial update covers fields that differ from the state the receiver can build from creation data. */
+   The definition compares against the state built from creation data and can request unchanged fields too. */
 void __fastcall replication_table_attach_channel(
 	s_replication_entity_table *entities, long channel_index, c_replication_entity_channel *channel);
 

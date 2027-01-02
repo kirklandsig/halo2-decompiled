@@ -69,7 +69,6 @@ void c_physlib_multisphere_agent_swapped::physlib_multisphere_agent_collect_cont
 	}
 }
 
-// Creates the agent for a pair with the multisphere first.
 // @retail 0x2e8e00
 c_physlib_multisphere_agent *__cdecl physlib_multisphere_agent_create(s_physlib_transform_agent_side const *multisphere_body,
 	s_physlib_child_query_body const *other_body, s_physlib_dispatch *const *input, void *manager)
@@ -109,7 +108,6 @@ void c_physlib_multisphere_agent_swapped::physlib_multisphere_agent_linear_cast(
 
 // @retail 0x2e8f80 deleting c_physlib_multisphere_agent_swapped
 
-// Creates the agent for a pair with the multisphere second.
 // @retail 0x2e8fc0
 c_physlib_multisphere_agent *__cdecl physlib_multisphere_agent_create_swapped(s_physlib_child_query_body const *other_body,
 	s_physlib_transform_agent_side const *multisphere_body, s_physlib_dispatch *const *input, void *manager)

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // All type descriptors share a single descriptor for their own type.
-// It lives in the data section and its callbacks work with 32-byte description records.
+// Its callbacks work with 32-byte description records.
 #include "physlib_type_descriptor.h"
 #include "descriptor_callbacks.h"
 #include "physlib_object_base.h"

@@ -1,5 +1,5 @@
 /* Matchmaking moves the party's players into a match while keeping the party session alive.
-   c_session_state_matchmaking::update calls one of the three update functions, by the mode of the party
+   c_session_state_matchmaking::update selects an update function by the mode of the party
    (e_network_session_mode). A true result asks for another update at once.
    For a match that the party host found, matchmaking_update_party_transfer tracks the transfer. Then
    matchmaking_update_joined_wait waits for the match host to start play.
@@ -35,8 +35,8 @@ bool __fastcall matchmaking_update_party_transfer(c_session_state_matchmaking *s
 /* Waits for the match host to start play and returns true on a request to enter the game or its
    postgame screen, or on a change of match or party mode.
    A request to join the party host's match session alone leaves the result false.
-   If this machine becomes the match host, it puts the match in departure mode, which asks the members
-   to leave it, unless the match is already departing, disbanding or changing hosts.
+   With no state change pending, the match host asks members to leave by setting departure mode
+   unless the match is already departing, disbanding or changing hosts.
    The party session survives, and on departure or loss of the match the party host resumes searching. */
 bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *state);
 

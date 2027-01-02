@@ -141,7 +141,7 @@ bool __stdcall physlib_object_apply_impulse(
 	long object_index, long node_index, point3f const *point, vector3f const *velocity_change,
 	vector3f const *spin, long *owner_index_out, vector3f *linear_velocity_out, vector3f *angular_velocity_out);
 
-/* Releases the physics world and its two listeners. The island listener leaves first.
+/* Releases the world and its listeners. The optional island listener leaves first.
    The overlap listener releases the world's reference to it when the world is destroyed.
    The game drops its own reference to the listener last. */
 void __fastcall physlib_world_dispose(void);

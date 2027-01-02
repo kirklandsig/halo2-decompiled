@@ -22,14 +22,14 @@
 #include "unit_record.h"
 #include "vector_magnitudes.h"
 
-// The zoom levels of a weapon that make a distant unit matter more.
+// The requested zoom levels that can raise a unit's relevance.
 enum
 {
 	_first_zoom_level = 0,
 	_second_zoom_level = 1
 };
 
-// One player on the other machine: the player's own entity, the viewpoint, the direction of aim and the zoom level or NONE.
+// The player's unit or the object in previous_unit_index supplies the entity, position, aim and requested zoom.
 // This view of s_replication_observer starts just past player_index and reads zoom as signed.
 // The stride includes the next player's index.
 struct s_relevance_observer
@@ -73,7 +73,6 @@ static inline long simulation_entity_get_object_index(long entity_index)
 	return object_index;
 }
 
-/* the square of the distance between two points */
 static inline real distance_sq3f(point3f const *p0, point3f const *p1)
 {
 	vector3f displacement;
@@ -95,7 +94,7 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 	real facing_relevance = 0.0f;
 	real relevance;
 
-	// A player always gets full relevance for their own entity.
+	// Equal identifiers score 1 even when both are NONE.
 	for (long i = 0; i < count; i++)
 	{
 		for (long j = 0; j < observers->count; j++)
@@ -181,7 +180,7 @@ static inline long network_clock_elapsed(long time)
 }
 
 // Returns the priority of an entity update, from its relevance and the time since the last update. relevance_out and
-// period_out, both optional, get the relevance and the time between updates in milliseconds.
+// period_out, both optional, get the relevance and the target interval in milliseconds.
 // A positive fixed priority leaves both outputs at -1. Two updates of a unit have a priority of their own and leave
 // period_out at -1: the update of an observer's own unit, and one that carries the unit's dead flag (a death update).
 // If both apply, the observer's own unit wins.

@@ -1,5 +1,5 @@
-/* The HUD tests the line of sight to an onscreen marker only if one of its icons looks different, or does not
-   show, when something is in the way. */
+/* The HUD tests the line of sight to an onscreen marker only if an icon's blocked sequence index
+   differs from its normal one. */
 
 #ifndef HUD_MARKER_OCCLUSION_CHECK_H
 #define HUD_MARKER_OCCLUSION_CHECK_H

@@ -81,8 +81,8 @@ struct s_physlib_angular_jacobian_row
    Each uses the same coordinates as that body's angular velocity, as in an angular row.
    The fourth components hold the row's error in linear, its mass in a and the reciprocal of the mass in b.
    When an impulse on one row affects another, the solver can take the rows together.
-   Then b holds the factor for the row's own error and the operation holds the factor for
-   the other row's error. The solver adds the two products before applying limits. */
+   Then b weights the row's requested velocity change and the operation weights the other row's.
+   The solver adds the two products before applying limits. */
 struct s_physlib_linear_jacobian_row
 {
 	__m128 linear;
@@ -106,10 +106,10 @@ struct s_physlib_linear_jacobian_row
 #define _physlib_operation_contact_friction 7 /* along both directions of the surface */
 #define _physlib_operation_contact_friction_with_spin 8 /* and against turning around its normal */
 #define _physlib_operation_angular_friction 9
-#define _physlib_operation_angular_limits 10 /* keeps an angle between two limits */
+#define _physlib_operation_angular_limits 10 /* limits an angle, sine or cosine */
 #define _physlib_operation_linear_limits 11 /* limits signed displacement */
 #define _physlib_operation_angular_correction 12 /* turns the bodies to make two axes perpendicular */
-#define _physlib_operation_linear_correction 13 /* brings a distance to its place, in both directions */
+#define _physlib_operation_linear_correction 13 /* pushes or pulls toward the target separation */
 #define _physlib_operation_callback 14 /* calls a function when the solver reaches this operation */
 #define _physlib_operation_set_scales 15 /* other scales for the operations that follow */
 #define _physlib_operation_restore_scales 16 /* the scales from before that */
@@ -152,7 +152,7 @@ struct s_physlib_linear_jacobian_row
 #define k_physlib_bounded_impulse_operation_size 16
 #define k_physlib_scales_operation_size 12
 
-/* Friction of one row. maximum is the largest impulse of one iteration in either direction. */
+/* If the impulse magnitude exceeds maximum, the solver scales the impulse and error. */
 struct s_physlib_friction_limit_operation
 {
 	unsigned long opcode;
@@ -160,9 +160,9 @@ struct s_physlib_friction_limit_operation
 };
 
 /* Limits of an angular row. The builder multiplies both limits and the measured value by the negative
-   s_physlib_constraint_row_input::inverse_substep_time. This puts minimum at or above maximum.
-   softness is the fraction of the error beyond a limit that one iteration corrects, in place of
-   s_physlib_solver_step::error_scale. Despite the name, a larger value makes the limit harder. */
+   s_physlib_constraint_row_input::inverse_substep_time. This reverses the order of the limits.
+   softness scales the difference from each limit in place of s_physlib_solver_step::error_scale.
+   Despite the name, a larger value makes the limit harder. */
 struct s_physlib_angular_limit_operation
 {
 	unsigned long opcode;
@@ -180,8 +180,8 @@ struct s_physlib_linear_limit_operation
 	float maximum;
 };
 
-/* Two contacts whose rows are solved together. coupling is the factor of the other row's error
-   in the impulse on either row. */
+/* For two contacts solved together, coupling weights the other row's requested velocity change
+   in each impulse. */
 struct s_physlib_normal_pair_operation
 {
 	unsigned long opcode;
@@ -248,7 +248,7 @@ struct s_physlib_angular_limit_input
 	float measured;
 };
 
-/* The saved solver result of one row, initially zero: the sum of its impulses and the error that is left.
+/* Each joint result starts at zero and saves the sum of the row's impulses and the error that is left.
    Friction rows start from the error in the slot that the caller supplies.
    A ragdoll reads from slot 6 even when skipped swing limits move the results earlier. */
 struct s_physlib_friction_axis_result

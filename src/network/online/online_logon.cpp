@@ -71,7 +71,7 @@ void online_get_logon_users(XONLINE_USER *users)
 
 #include "online_presence_clear.h"
 
-/* Starts the mute list of each signed in user anew. Guests have none. */
+/* Restarts mute lists for signed-in users, skipping guests. */
 // @retail 0x6c170
 void online_mutelists_refresh(XONLINE_USER *users)
 {
@@ -262,7 +262,7 @@ void online_presence_build(s_online_presence *presence, const s_online_presence_
 	presence->lobby_privacy = source->lobby_privacy;
 }
 
-// Gets the last game invitation that a user accepted in another game and returns true if the service reports success.
+// Gets an accepted game invitation and returns true if the service reports success.
 // The start screen checks the invitation's age before offering to join. A zero acceptance time fails that check
 // on a console with a current clock. The port's offline service returns failure.
 // @retail 0x6d210
@@ -271,8 +271,8 @@ bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite)
 	return SUCCEEDED(XOnlineFriendsGetAcceptedGameInvite(invite));
 }
 
-// Closes the connection to k_online_service_20 if the logon found it and the service address lookup succeeds.
-// The game tries this each time before it asks to add a user to the logon or to remove one.
+// Unregisters the address of k_online_service_20 if the logon found it and the address lookup succeeds.
+// The game tries this before each call to XOnlineChangeLogonUsers.
 // @retail 0x6d220
 void online_disconnect_from_service_20(void)
 {
@@ -364,7 +364,7 @@ extern s_pending_request g_online_daily_message_request;
 
 // Ends the logon for all users. If there is a logon task, cancels pending transfers and closes all online tasks.
 // Always clears the slots' online users, stops bandwidth control and runs the transport reset callbacks.
-// Marks the daily message, playlists and network configuration unavailable until a download or fallback supplies them.
+// Clears the data flags for the daily message, playlists and network configuration.
 // @retail 0x6cb60
 void online_logon_end(void)
 {
@@ -388,9 +388,8 @@ void online_logon_end(void)
 	g_network_configuration_online_file.flags &= (word)~_pending_request_has_data_flag;
 }
 
-// Turns the result code of an online file task into an e_online_storage_status, reports it to the request that waits
-// for the task and closes the task. storage_error in online_storage.cpp sorts the service's error codes into the same
-// groups. What each group means is unknown.
+// Turns the result code of an online file task into an e_online_storage_status. The queue closes the task
+// before notifying the request. storage_error in online_storage.cpp groups the same service errors.
 // @retail 0x6c4a0
 void online_file_task_finished(long result, long task_index)
 {
@@ -442,7 +441,7 @@ static __forceinline s_online_operation_record *online_task_lookup(long index)
 	return online_task_try_get(index);
 }
 
-// Closes the controller's friends and clan tasks and removes its user from the logon.
+// Closes the controller's friends and clan tasks and requests sign-out.
 // Removing the last user ends the logon. Returns the change-users task index or NONE if no task starts.
 // @retail 0x6cc10
 long __stdcall online_logon_remove_user(long controller)

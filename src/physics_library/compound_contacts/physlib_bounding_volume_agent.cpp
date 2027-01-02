@@ -88,7 +88,6 @@ c_physlib_bounding_volume_agent::c_physlib_bounding_volume_agent(s_physlib_child
 	inner_agent = 0;
 }
 
-// Creates a collision agent for a pair whose first shape has a bounding volume.
 // @retail 0x2e6e30
 c_physlib_bounding_volume_agent *__cdecl physlib_bounding_volume_agent_create(s_physlib_child_query_body const *bounded_body, s_physlib_child_query_body const *other_body, s_physlib_dispatch *const *input, void *manager)
 {
@@ -164,7 +163,7 @@ void c_physlib_bounding_volume_agent::linear_cast(s_physlib_child_query_body con
 }
 
 // Casts the inner shape only if the bounding volume hits the other shape at the start or along the path.
-// The pair has no agent, so the dispatcher supplies both cast handlers.
+// The dispatcher supplies both cast handlers. No agent is needed.
 // @retail 0x2e71f0
 void __cdecl physlib_bounding_volume_query_linear_cast(s_physlib_child_query_body const *bounded_body, s_physlib_child_query_body const *other_body, s_physlib_dispatch *const *input, void *collector, void *start_collector)
 {
@@ -222,7 +221,7 @@ void c_physlib_bounding_volume_agent::get_closest_points(s_physlib_child_query_b
 }
 
 // Finds the closest points between the inner shape and the other body only if the bounding volume
-// overlaps that body. The pair has no agent, so the dispatcher supplies both handlers.
+// overlaps that body. It uses the dispatcher for both tests without a stored agent.
 // @retail 0x2e7510
 void __cdecl physlib_bounding_volume_query_closest_points(s_physlib_child_query_body const *bounded_body, s_physlib_child_query_body const *other_body, s_physlib_dispatch *const *input, void *collector)
 {
@@ -256,7 +255,7 @@ void c_physlib_bounding_volume_agent::get_penetrations(s_physlib_child_query_bod
 	physlib_timer_try_append("Et");
 }
 
-// Tests the bounding volume alone for overlap with the other body. The pair has no agent.
+// Tests only the bounding volume for overlap without using a stored agent.
 // A hit does not mean that the other body touches the inner shape.
 // @retail 0x2e7710
 void __cdecl physlib_bounding_volume_query_penetrations(s_physlib_child_query_body const *bounded_body, s_physlib_child_query_body const *other_body, s_physlib_dispatch *const *input, void *collector)
@@ -404,7 +403,6 @@ void c_physlib_bounding_volume_agent_swapped::linear_cast(s_physlib_child_query_
 	}
 }
 
-// Creates the agent for a shape pair with a shape inside a bounding volume as the second shape.
 // @retail 0x2e7ca0
 c_physlib_bounding_volume_agent *__cdecl physlib_bounding_volume_agent_create_swapped(s_physlib_child_query_body const *other_body, s_physlib_child_query_body const *bounded_body, s_physlib_dispatch *const *input, void *manager)
 {

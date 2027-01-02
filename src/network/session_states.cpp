@@ -730,7 +730,7 @@ bool c_session_state_joining::update()
 	return false;
 }
 
-// Leaves any remaining match and clears the times and the result of the join.
+// Leaves any remaining match and resets the party timers and join result.
 // @retail 0x6fe20
 void c_session_state_joining::enter(long previous_state, long data_size, long data)
 {
@@ -756,7 +756,7 @@ void c_session_state_joining::leave(long next_state)
 }
 
 #pragma inline_depth(0)
-// Requests the lobby after cleanup when the party leaves post-game mode and no change is pending.
+// Requests pre-game after cleanup when the party leaves post-game mode and no change is pending.
 // Returns true for that request or when this machine starts leaving an unused match.
 // @retail 0x6f050
 bool c_session_state_post_game::update()
@@ -1222,7 +1222,7 @@ static __forceinline long matchmaking_get_minimum_players(s_matchmaking_hopper *
 
 // Copies the party's roster and playlist settings for the search on the party host. The best host's estimated
 // upload rate limits the player count. Team playlists round the limit down to equal teams.
-// NONE means the party can search but cannot host a match large enough for the playlist.
+// A player_limit of NONE bars hosting. Clan playlists require room for a full match.
 // s_matchmaking_setup names these fields. It starts at the same address as the state, so a cast reaches them
 // here and in the steps below.
 // @retail 0x72330
@@ -1476,7 +1476,7 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 
 // Ends matchmaking if a machine fails to register for the match's online round or if the live party asks to stop.
 // A stop request has no effect while a machine is registering or already registered.
-// A status of none has no effect. Every other status counts as a registration failure.
+// A status of none has no effect. Statuses above registered count as failures.
 // Only machines in both the party and the match count. A registration failure takes priority over a stop request.
 // @retail 0x72260
 void matchmaking_check_stop_request(c_session_state_matchmaking *state)
@@ -1646,7 +1646,6 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 						transport_get_random_bytes((long)sizeof(random_id), (byte *)&random_id);
 						match->set_game_id(random_id.low, random_id.high);
 
-						// Go on with gathering players.
 						if (client->mode != _session_client_mode_hold)
 							client->mode = _session_client_mode_hold;
 						network_session_set_mode(party, _network_session_mode_matchmaking_gathering);
@@ -1721,8 +1720,7 @@ void matchmaking_start(c_session_state_matchmaking *state)
 }
 
 /* Count the hosting turns that a machine skips because of a strict NAT. Each skipped turn starts another search.
-   The counter resets when the configured limit allows a hosting turn.
-   A NAT is a router that hides the machines behind it. A strict one lets few others reach them. */
+   The counter resets when the configured limit allows a hosting turn. */
 long g_matchmaking_strict_nat_search_count;
 
 /* Chooses whether to search for a match or host one and returns true when the attempt starts.
@@ -1754,7 +1752,6 @@ bool matchmaking_update_role_choice(c_session_state_matchmaking *state)
 				bool is_strict_nat_restricted = g_network_configuration.is_strict_nat_restricted;
 				if (((s_matchmaking_setup *)state)->player_limit == NONE)
 					should_search = true;
-				// A strict NAT can cost the host several turns because few machines can reach it.
 				if (!should_search && is_strict_nat_restricted && online_get_nat_type() == _online_nat_type_strict)
 				{
 					if (g_matchmaking_strict_nat_search_count++ < g_network_configuration.strict_nat_search_count)
@@ -1799,7 +1796,7 @@ struct s_match_player_properties
 };
 
 // Tries to assign teams, levels and ratings by player identity because the list and match can use different slots.
-// Every player gets the hopper index. Players absent from the list get NONE for the team, levels and rating.
+// Proposes the hopper index for all players and NONE for unlisted players' team, levels and rating.
 // A failed assignment does not stop the remaining attempts.
 // @retail 0x71ff0
 void matchmaking_assign_teams(c_session_state_matchmaking *state, long hopper_index,
@@ -1900,14 +1897,13 @@ bool c_session_state_start_match::update()
 			status = _matchmaking_status_inactive;
 		}
 	}
-	// The party host reports match progress to the lobby.
 	if (party->is_session_host())
 		network_session_host_set_lobby_status_code(party, status);
 	return result;
 }
 
 // Tries to start the party's game or matchmaking on the host when the countdown reaches zero. Always returns false.
-// For its own game the party waits at one second until every machine has the map ready or already running.
+// For its own game the host requests one more second each time a machine still needs the map.
 // Matchmaking requires an online party eligible for the playlist.
 // @retail 0x6e410
 bool c_session_state_pre_game::start_when_countdown_ends()

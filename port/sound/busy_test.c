@@ -44,12 +44,12 @@ static void count(enum counter where, unsigned frames)
 static void report(void)
 {
     static const char *const names[] = {"tick", "work", "volume", "commit", "loops", "packets", "dry", "filter", "corners"};
-    puts("BLOCKS caller calls frames 1-31 32-63 64-127 128-255 256");
+    printf("BLOCKS caller calls frames 1-31 32-63 64-127 128-255 256\n");
     for (unsigned i = 0; i < counters; ++i) {
         printf("BLOCKS %s %u %u", names[i], totals[i].blocks, totals[i].frames);
         for (unsigned j = 0; j < 5; ++j)
             printf(" %u", totals[i].size[j]);
-        putchar('\n');
+        printf("\n");
     }
 }
 
@@ -202,6 +202,6 @@ int main(int argc, char **argv)
     IDirectSound_Release(device);
     if (!plain)
         report();
-    puts("DONE");
+    printf("DONE\n");
     return 0;
 }

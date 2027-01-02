@@ -164,7 +164,7 @@ public:
 	virtual void get_closest_points(void const *other_body, void const *transform_body, void const *input,
 		void *collector);
 
-	/* Reverses the cast and restores hit positions and normals for both collectors. */
+	/* Reverses the cast, shifts both collectors' points and flips their normals. */
 	virtual void cast_pair(void const *other_body, void const *transform_body, void const *input,
 		void *collector, void *start_collector);
 

@@ -669,7 +669,7 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
 					variant_name = model->variants[variant_index].name;
 				}
 
-				// Only choices for this model variant contribute to the total weight.
+				// Unrestricted choices count along with matches for this variant.
 				for (long j = 0; choice_count > j; ++j)
 				{
 					s_tint_choice *choice = &entry->choices[j];
@@ -760,7 +760,7 @@ struct s_tint_function
 
 CHECK_SIZE(s_tint_function, 0x28);
 
-// Computes the object's current tint colors and returns true if it evaluates at least one tint.
+// With k_definition_update_tints, updates each tint. Returns true if it updates any.
 // A color can stay the same. Each tint starts at its base color. The last blend in the definition
 // replaces that color, then all scale factors multiply the result.
 // @retail 0xbe8e0

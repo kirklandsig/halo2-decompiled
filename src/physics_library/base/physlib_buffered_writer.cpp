@@ -39,8 +39,8 @@ c_physlib_buffered_writer::~c_physlib_buffered_writer()
 
 // @retail 0x2d9ed0 deleting c_physlib_buffered_writer
 
-// Takes a reference to the stream, if there is one, and allocates a buffer of capacity_ bytes, aligned to 64
-// bytes.
+// Takes a reference to the stream, if present, and requests a buffer of capacity_ bytes
+// with 64-byte alignment.
 // @retail 0x2d9f80
 c_physlib_buffered_writer::c_physlib_buffered_writer(c_physlib_stream_writer *stream_, long capacity_)
 	: stream(stream_), owns_buffer(true)

@@ -87,9 +87,9 @@ struct s_object_placement_data
 	vector3f angular_velocity;  /* radians per second */
 	real scale;
 
-	long player_index;  /* player controlling the creating unit, or NONE */
+	long player_index;  /* spawning player, creator's player or NONE */
 	long object_index;  /* object that created this one, or NONE */
-	long team;  /* creating unit's team, or NONE. See k_campaign_use_default_team. */
+	long team;  /* initial team or NONE. See k_campaign_use_default_team. */
 	s_effect_owner owner;  /* credited for damage */
 
 	dword tint_mask;  /* one bit per supplied tint */

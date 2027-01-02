@@ -7,8 +7,7 @@
    The meeting list orders the recent players shown in the menu. Even entries without the
    met flag have a place in that list, but the menu skips them.
    Start at player_configuration_cache_update_player and player_configuration_cache_get_player near the end.
-   The last lines also define the globals of the network transport (transport_and_bandwidth.h), which lie
-   right before the cache in the original's memory. */
+   The last lines also define the globals of the network transport (transport_and_bandwidth.h). */
 
 #include "transport_and_bandwidth.h"
 #include "base_definitions.h"
@@ -56,7 +55,6 @@ struct s_cache_chain_ends
 	long last;
 };
 
-// Tells whether an account exists only on this console.
 // The high bits of the Xbox Live account ID (XUID) mark offline accounts.
 static inline bool xuid_is_offline(unsigned __int64 xuid)
 {
@@ -317,7 +315,7 @@ bool player_configuration_cache_is_valid(void)
 	if (g_recent_players_file.entry_count < 0 || g_recent_players_file.entry_count > k_recent_player_limit)
 		valid = false;
 
-	// Binary search requires distinct, sorted identities. Validate each saved appearance too.
+	// The cache requires distinct, sorted identities. Validate each saved appearance too.
 	for (long i = 0; valid && i < g_recent_players_file.entry_count; i++)
 	{
 		s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[i];
@@ -746,8 +744,8 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 
 #pragma inline_depth(0)
 // Inserts a player known only by identifier and returns the new entry's index. position is the insertion
-// point from player_configuration_cache_find. The player gets a default appearance, and the flags make
-// player_configuration_cache_build_read_requests ask for the rest.
+// point from player_configuration_cache_find. The first two colors start at 10, the others at zero.
+// The flags make player_configuration_cache_build_read_requests ask for the rest.
 // @retail 0x80330
 long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_identity *identity, long position)
 {
@@ -781,7 +779,7 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 	long removed_index = NONE;
 	if (g_recent_players_file.entry_count == k_recent_player_limit)
 	{
-		// An empty use list passes validation even here. Unlink then reads entry -1, as in the original.
+		// An empty use list passes validation even here. Unlink then reads entry -1.
 		removed_index = g_recent_players_file.oldest_used_index;
 		player_configuration_cache_unlink_from_use_order(g_recent_players_file.oldest_used_index);
 		player_configuration_cache_unlink_from_met_order(removed_index);
@@ -958,6 +956,6 @@ void player_configuration_cache_update(void)
 	}
 }
 
-// The transport's globals, not part of the cache. They lie right before it in the original's memory.
+// The transport's globals, not part of the cache.
 s_transport_and_bandwidth_globals g_transport_and_bandwidth_globals;
 s_recent_players_file g_recent_players_file;

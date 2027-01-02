@@ -66,7 +66,7 @@ enum
 	k_weapon_multiplayer_state_bits = 4,
 	k_objective_slot_bits = 5,
 	k_unsigned_objective_slot_none = 0xffff,
-	// Objective weapon status bits 8 to 11 become multiplayer_flags bits 0 to 3. The code does not show what they mean.
+	// Objective weapon status bits 8 to 11 become multiplayer_flags bits 0 to 3.
 	k_weapon_multiplayer_shift = 8,
 	k_weapon_status_bit_9 = 0x200,
 	k_weapon_status_bit_10 = 0x400,
@@ -77,8 +77,8 @@ enum
 	k_multiplayer_bit_3 = 8
 };
 
-// A device's position and target are sent as numbers from 0 to 16383, where 16383 stands for 1. The step is 1/16383. Two
-// states with a smaller difference count as equal.
+// Device position and target use codes 0 to 16383, with 16383 for 1. collect_object_changes tests
+// for any difference. compare_states ignores changes below 1/16383.
 #define k_device_fraction_scale 16383.0f
 #define k_device_fraction_step 6.103888154029846e-05f
 
@@ -154,7 +154,7 @@ c_turret_entity_definition g_simulation_entity_turret;
 
 __declspec(noinline) void object_detach_simulation_entity(long object_index);
 
-// The short methods first: types, names for reports, sizes in bytes and the fields of an update.
+// The short methods give the types, names, sizes in bytes and update fields.
 
 // @retail 0x9f9d0
 long c_turret_entity_definition::get_entity_type()
@@ -327,7 +327,7 @@ bool c_object_type_definition::read_update(long is_creation, dword *read_flags, 
 	return false;
 }
 
-// Returns true if motion, scale and vitality agree at transmission precision.
+// Returns true if motion, scale and vitality agree within tolerance.
 // Clears those fields and the smoothing block in both states, even on failure.
 // @retail 0xa3d10
 bool c_object_type_definition::compare_states(long first_state, long second_state, long unused)
@@ -464,7 +464,7 @@ bool c_object_type_definition::remove_from_game(s_simulation_entity *entity)
 }
 
 // Tells whether this machine can keep the entity when it takes over as host. An entity with no object is rejected.
-// Otherwise accept_object prepares the object.
+// By default accept_object changes nothing.
 // @retail 0xa5b80
 bool c_object_type_definition::accept_on_host_change(s_simulation_entity *entity)
 {
@@ -563,7 +563,6 @@ bool c_turret_entity_definition::keeps_object(long object_index)
 	return result;
 }
 
-// Applies the common parts of an update.
 // @retail 0xa3ae0
 void c_object_type_definition::apply_fields_to_object(long object_index, long flags, long state_size, long state)
 {
@@ -617,7 +616,7 @@ public:
 };
 c_generic_type g_simulation_entity_generic;
 
-// Returns the name used in reports for crates and scenery.
+// Crates and replicated scenery share this name.
 // @retail 0xa0690
 const char *c_generic_type::get_name()
 {
@@ -953,7 +952,6 @@ long c_weapon_type::collect_object_changes(long object_index, long requested_fla
 	long result = c_item_type::collect_object_changes(object_index, requested_flags & k_item_update_mask,
 		sizeof(s_simulation_item_state), state);
 	dword requested_fields = requested_flags;
-	// The weapon tag is read after the item changes.
 	s_object_view *updated_object = OBJECT(object_index);
 	byte *definition = g_tag_instances[updated_object->definition_index & k_tag_index_mask].bytes;
 	if (((s_weapon_definition *)definition)->objective_type)
@@ -1141,7 +1139,7 @@ bool item_type_write_update(c_object_type_definition *definition, long is_creati
 	bool result = false;
 	// The common fields must leave room for the rest presence bit and for reserve.
 	// The writer keeps the rest value only if at least reserve + 1 bits remain after it.
-	// The caller needs that room for what it writes next, such as the presence bits of a weapon's own fields.
+	// A weapon includes its own presence bits in reserve.
 	long const *reserve_reference = &reserve;
 	long total_reserve = reserve + k_item_extra_field_count;
 	if (simulation_object_write_update(is_creation, requested & k_object_update_mask, written,
@@ -1288,7 +1286,7 @@ bool c_weapon_type::write_update(long is_creation, long requested_flags, dword *
 			if (flags_writer_begin(&writer, k_weapon_multiplayer_state_field, "multiplayer-state-exists"))
 				stream_write_checked(stream, update->multiplayer_flags, k_weapon_multiplayer_state_bits);
 			flags_writer_end(&writer);
-			// The label is the original's. The objective slot is a team only for flags and bombs.
+			// The objective slot is a team only for flags and bombs.
 			if (flags_writer_begin(&writer, k_weapon_objective_slot_field, "multiplayer-team-exists"))
 				stream_write_checked(stream, update->objective_slot + 1, k_objective_slot_bits);
 			flags_writer_end(&writer);
@@ -1330,7 +1328,7 @@ void c_projectile_type::apply_fields_to_object(long object_index, long flags, lo
 		object_set_physics_at_rest(object_index, update->at_rest);
 }
 
-// Returns true if two weapon states agree on motion, scale, vitality and battery use at transmission precision.
+// Returns true if two weapon states agree on motion, scale, vitality and battery use within tolerance.
 // Clears the compared fields and smoothing in both states even on failure.
 // @retail 0xa27f0
 bool c_weapon_type::compare_states(long first_state, long second_state, long unused)
@@ -1358,7 +1356,7 @@ void c_device_type::apply_fields_to_object(long object_index, long flags, long s
 			(bool)(((dword)flags >> k_device_group_field) & 1), update->group_position);
 }
 
-// Returns true if motion, scale, vitality, device position and group value agree at transmission precision.
+// Returns true if motion, scale, vitality, device position and group value agree within tolerance.
 // Clears the compared fields and smoothing in both states even on failure.
 // @retail 0xa4410
 bool c_device_type::compare_states(long first_state, long second_state, long unused)
@@ -1385,7 +1383,6 @@ void c_weapon_type::apply_fields_to_object(long object_index, long flags, long s
 {
 	s_simulation_weapon_state const *update = (s_simulation_weapon_state const *)state;
 	s_replicated_weapon *object = (s_replicated_weapon *)OBJECT(object_index);
-	// Apply the shared item state before updating objective registration.
 	word item_flags = flags & k_item_update_mask;
 	if (item_flags)
 	{

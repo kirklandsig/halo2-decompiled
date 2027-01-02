@@ -194,7 +194,7 @@ bool c_simulation_view::channel_is_backed_up(void)
 	return result;
 }
 
-// Changes the state and ID of the view and announces them to the other machine. An invalid pair fails the view.
+// Announces a changed state or ID if the view has a channel. An invalid pair fails the view.
 // The ID must be NONE before establishment and nonnegative at establishment.
 // Above establishment the ID stays the same and the state advances by exactly one.
 // @retail 0x85a70
@@ -648,9 +648,8 @@ void simulation_view_baseline_send_if_due(s_simulation_view_baseline *baseline)
 	}
 }
 
-// Fails the view of a distributed game if memory for an entity or event ran out or a results update was missed, and
-// otherwise sends the results that are due. Every machine checks its views. Only the host has results to send. A missed
-// update shows as an unexpected sequence number other than zero.
+// Fails a distributed view on an entity or event channel allocation error or an unexpected nonzero results sequence.
+// Otherwise sends the results that are due. Every machine checks its views. Only the host has results to send.
 // @retail 0x859d0
 void c_simulation_view::check_failures_and_send_results(void)
 {
@@ -1053,7 +1052,7 @@ bool simulation_view_start_sending_state(c_simulation_view *view)
 			buffer->used = 0;
 			view->queued_chunk_count = 0;
 
-			// Tell the client where to resume before queuing the saved game.
+			// Queue the number of the first tick after the save.
 			s_chunk_header header;
 			memset(&header, 0, sizeof(header));
 			result = true;

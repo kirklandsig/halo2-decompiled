@@ -528,7 +528,6 @@ void c_replication_relevance_source::get_update_interval(long control_index, lon
 // @retail 0x979f0
 bool replication_entity_is_being_deleted(c_replication_relevance_source *source, long handle)
 {
-	// Follow the view to the entity channel for the recipient.
 	c_replication_entity_channel *channel = &VIEW_STORAGE(source->remote_view)->entity_channel;
 	long index = handle & k_entity_index_mask;
 	bool result = false;

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Keeps an object's placement, physics and cluster membership in step as it joins or leaves a parent,
    moves through the map or leaves the game. Clusters are regions of the map joined by portals.
-   An object's bounding sphere normally selects its clusters. A flag can select the whole map instead.
+   An object's bounding sphere normally selects its clusters. A flag selects all in the current BSP.
    The game links an object to at most 256 clusters.
    Updates the active garbage count as objects join or leave the active set. object_base_type.cpp keeps the list.
    Also creates scenario objects, tests visibility for cleanup and sends a local player's melee hit to the host.
@@ -102,7 +102,7 @@ enum
 	k_object_variant_child_flag = 1 << _object_variant_child_bit,
 
 	k_motion_pending_collision_damage = 8, /* in motion_state_flags */
-	k_component_normalize_axes = 0x10000, /* in s_physlib_component::flags, set by a move of the bodies so that the next move straightens their axes */
+	k_component_normalize_axes = 0x10000, /* in s_physlib_component::flags, requests perpendicular unit axes on repeated body moves */
 	k_object_deletion_callback_count = 8,
 	k_melee_damage_object_count = 2,
 	_object_bsp_policy_allow_transitions = 0 /* a value of bsp_policy */
@@ -242,9 +242,9 @@ done:
 	return source_index;
 }
 
-// Finds up to count markers by name and returns how many it finds. With own_markers_only, it ignores
-// markers from a parent or holder. With no matches, it writes the object's first node transform
-// even when count is zero. Only a zero name counts this as a match.
+// Finds up to count visible markers by name. own_markers_only skips the parent or holder.
+// With no results, writes the object's first node even at zero capacity, reversing left if mirrored.
+// Returns the count, including the fallback only for a zero name.
 // @retail 0xb8d30
 short object_find_markers(long object_index, long marker_name, s_object_marker *markers, short count, bool own_markers_only)
 {
@@ -362,8 +362,8 @@ struct s_blend_orientation;
 bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, long node_count,
 	s_blend_orientation *previous_orientations, s_blend_orientation const *current_orientations);
 
-/* Requests a blend from the current pose and wakes the object. A blend with more time left continues.
-   A new blend lasts at most 127 ticks. One tick or less disables blending. */
+/* With a model and stored orientations, requests a blend and wakes the object.
+   A blend with more time left continues. New blends use 2 to 127 ticks after rounding. */
 // @retail 0xba350
 void object_blend_node_orientations(long object_index, real seconds)
 {
@@ -380,7 +380,7 @@ void object_blend_node_orientations(long object_index, real seconds)
 	}
 }
 
-// Sets the scale immediately. Stored orientations allow a blend from the old size over the given seconds.
+// Sets a positive scale immediately. Stored orientations allow a blend over the given seconds.
 // @retail 0xb7680
 void object_change_scale(long object_index, real scale, real seconds)
 {
@@ -407,7 +407,7 @@ void object_change_scale(long object_index, real scale, real seconds)
 	}
 }
 
-// Tests whether the object or its topmost parent is registered in map clusters. The index must be valid.
+// Tests cluster registration on the root, the object itself if unattached. The index must be valid.
 // @retail 0xb9d20
 bool object_root_is_in_clusters(long object_index)
 {
@@ -752,7 +752,7 @@ bool object_is_seen_by_player(long object_index)
 							goto done;
 						}
 
-						// Widen the 45-degree aim cone by the object's angular radius before zoom.
+						// Add atan2(radius, unzoomed distance) to the 45-degree aim limit.
 						if (distance_squared < range_squared)
 						{
 							offset.i = center->x - position.x;
@@ -1402,9 +1402,9 @@ long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 	return result;
 }
 
-// Updates the object's pose, velocities and rest flag from physics. A movable main body supplies
-// the pose unless animation controls it. When copying motion, the first body supplies velocities.
-// A rotation lock leaves the object's orientation and angular velocity unchanged during that copy.
+// Updates pose, velocities and rest state from physics. A movable main body can supply the pose.
+// With any body active, a pose update takes velocities from the first body. A rotation lock
+// then preserves orientation and angular velocity.
 // Without active physics the object inherits its parent's rest flag or rests if it has no parent.
 // @retail 0xbc5e0
 void __stdcall object_copy_physics_motion(long object_index)
@@ -1424,7 +1424,7 @@ void __stdcall object_copy_physics_motion(long object_index)
 		else
 			component->flags &= ~k_component_normalize_axes;
 
-		// An immovable or animation-controlled body keeps the object's pose and zeroes both velocities.
+		// With bodies present, zero both velocities if tracking a point or lacking a movable main body.
 		// Otherwise the pose comes from the bodies. The placement below does not move them, refresh nodes
 		// and bounds or renew the clusters.
 		if (component->rigid_bodies.size > 0)
@@ -1531,7 +1531,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		s_attachment_object_header *header = (s_attachment_object_header *)(pool->data + offset);
 		s_object_common_datum *parent = ((s_object_header_datum *)pool->data)[parent_index & k_object_pool_index_mask].object;
 		bool needs_late_update = (bool)((header->flags >> _object_header_late_update_bit) & 1);
-		// Bring the child back into the world and restore missing cluster links if the structure is loaded.
+		// Bring a removed child back. Restore missing cluster links only in a loaded structure.
 		if ((bool)((object->object_flags >> _object_removed_from_world_bit) & 1))
 		{
 			dword_flag_set(&object->object_flags, _object_removed_from_world_bit, false);
@@ -1587,7 +1587,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		object_wake_with_parents(parent_index);
 		object_wake_with_parents(child_index);
 
-		// Try to attach missing physics components throughout the child's subtree.
+		// Check the subtree for missing components only if the child lacks one.
 		if (object->physlib_component_index == NONE)
 		{
 			physlib_memory_relieve_pressure();

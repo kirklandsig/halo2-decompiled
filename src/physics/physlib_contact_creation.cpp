@@ -100,7 +100,6 @@ long __stdcall physlib_component_record_contact_and_impact(void *listener, bool 
 			physlib_component_update_contact(contact, contact_manager,
 				true, is_second_body, component_index, physlib_entity_rigid_body_index_get(own_body));
 
-			// The updated position and normal identify an impact on either component.
 			s_impact_data impact_data;
 			impact_data_set(&impact_data, true, component_index, rigid_body_index, own_material,
 				other_component_index, other_rigid_body_index, other_material, &contact->position,
@@ -114,8 +113,8 @@ long __stdcall physlib_component_record_contact_and_impact(void *listener, bool 
 					&impact_data, false) == NONE)
 					&& impact_components_valid(impact_data.component_a, impact_data.component_b))
 				{
-					// A new impact starts quiet. Its squared distance to the nearest
-					// local camera sets the threshold for displacing an existing impact.
+					// A new impact starts quiet. Its capped squared distance to the
+					// nearest local camera sets the threshold for replacing an impact.
 					real camera_distance_squared =
 						impact_distance_squared_to_nearest_player(&impact_data.position, (int)_impact_quiet);
 					if (physlib_component_impact_make_room(impact_data.rigid_body_index_a, component, camera_distance_squared))

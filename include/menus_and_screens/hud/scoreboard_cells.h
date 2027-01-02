@@ -65,8 +65,8 @@ extern color4f *g_color_argb_green;
    character chooses the icon, _score_icon_player or _score_icon_dead. Other values draw nothing. */
 void __fastcall score_row_draw_icon(s_scoreboard_value_cell const *cell);
 
-/* Draws the quality of a connection as a stack of 1 to 6 bars, the number in the cell's first character. One bar is
-   red, two or three are yellow, and four or more are green. */
+/* Draws connection quality as bars, clamping the count in the cell's first character to 1 through 6.
+   One bar is red, two or three are yellow, and four or more are green. */
 void __fastcall connection_cell_draw(s_scoreboard_connection_cell const *cell);
 
 #endif

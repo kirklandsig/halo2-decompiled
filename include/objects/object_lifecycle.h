@@ -18,8 +18,8 @@ enum
 	_object_header_late_update_bit = 2,
 	k_object_header_late_update = 1 << _object_header_late_update_bit,  /* wants an update after physics */
 	k_object_header_deferred = 8,  /* waits for objects_finish_tick */
-	k_object_header_pending_deletion = 0x10,  /* freed by objects_finish_tick */
-	k_object_header_attached_this_tick = 0x20,  /* skips the update before physics until objects_finish_tick clears this bit */
+	k_object_header_pending_deletion = 0x10,  /* normally freed at tick end */
+	k_object_header_attached_this_tick = 0x20,  /* blocks the update before physics while set */
 	_object_header_in_clusters_bit = 6,
 	/* Registered by object_add_to_clusters, active or inactive, even without cluster links */
 	k_object_header_in_clusters = 1 << _object_header_in_clusters_bit,
@@ -67,7 +67,7 @@ void objects_system_shut_down(void);
    Otherwise the object's own cluster must be set in clusters, which has one bit per cluster. */
 bool __fastcall object_is_in_clusters(long object_index, dword const *clusters);
 
-/* Empties the objects, their names and their partitions and resets the object globals for a new map. */
+/* Empties the objects, their names and their partitions and resets per-map counters and flags. */
 void objects_system_begin_map(void);
 
 /* Frees every object and marks the object and light tables as not valid when a map ends. */
@@ -79,7 +79,7 @@ void __fastcall objects_update_after_physics();
 
 /* Runs the object updates before physics, starting with objects that carry others.
    The main pass visits active, awake objects. Each object also visits its awake children.
-   A child attached this tick skips the update. Objects with deferred updates (new ones,
+   Children flagged as newly attached skip the update. Deferred objects (new ones,
    and items and projectiles on a moving platform) wait for objects_finish_tick. */
 void __fastcall objects_run_tick_updates();
 
@@ -98,7 +98,7 @@ void __fastcall objects_finish_tick();
    The callback ignores previous and count. */
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count);
 
-/* Reports a biped's or vehicle's shot to nearby actors. The barrel supplies loudness. A loud shot (2) also
+/* Reports shots through a biped or a vehicle's biped riders. The barrel supplies loudness. A loud shot (2)
    sets last_loud_shot_time to the current tick, even if unit_index is NONE. The AI ignores reports of equal
    or lower priority until more than a second passes since the unit's last accepted report.
    Priority also selects the AI stimulus (1 for gunfire). */

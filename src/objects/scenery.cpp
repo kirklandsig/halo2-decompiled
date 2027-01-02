@@ -147,14 +147,12 @@ short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery
 	return result;
 }
 
-// Returns the lightmap policy from the scenery's tag.
 // @retail 0x10a0b0
 short scenery_get_lightmap_policy(long scenery_index)
 {
 	return TAG_DATA(s_scenery_definition, SCENERY_GET(scenery_index)->definition_index)->lightmap_policy;
 }
 
-// Sets or clears one bit of an object's flags.
 static inline void flags_set_bit(dword *flags, long bit, bool enabled)
 {
 	if (enabled)
@@ -163,7 +161,7 @@ static inline void flags_set_bit(dword *flags, long bit, bool enabled)
 		*flags &= ~(1 << bit);
 }
 
-// Applies the placement's pathfinding policy and brings the record that each cluster keeps for the object up to date.
+// Applies the placement's pathfinding policy and updates cluster records for collidable scenery.
 // The BSP owner policy skips the obstacle even when the loaded BSP lists no sectors for the scenery.
 // @retail 0x10a0f0
 void __stdcall scenery_apply_scenario_placement(long scenery_index, s_scenery_placement *placement)
@@ -348,7 +346,7 @@ bool __stdcall scenery_create(long scenery_index, void *placement, bool *out_of_
 	return true;
 }
 
-// Removes the scenery from the surface lookup table once, waking neighboring bodies first if the
+// Clears the surface lookup entry once if present, waking neighboring bodies first if the
 // BSP shape collection is present. Every call disables reuse of previous searches by all tree
 // agents of the physics library, which find overlapping child shapes in collision trees.
 // @retail 0x10a250

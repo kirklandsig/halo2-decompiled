@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* The interface callbacks in g_game_subsystem_callback_table set up the HUD, first-person weapons
-   and mission objectives. The globals tag supplies the interface assets shared across maps. */
+   and mission objectives. The map's globals tag supplies the interface assets. */
 
 #include "base_definitions.h"
 #include "globals.h"

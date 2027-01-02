@@ -69,7 +69,7 @@ struct s_component_joint_ragdoll
 	real strength;
 };
 
-/* Builds a constraint for each intact joint of the object's physics model. The caller passes
+/* Builds constraints for unbroken joints of the object's physics model. The caller passes
    the s_physics_node_matrices filled by object_model_bind_transforms as owner.
    The first node must map to a nonfixed body. The second must map to a different body or be
    NONE for a world joint. The component skips world joints if it contains a model body without

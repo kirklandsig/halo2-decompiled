@@ -26,7 +26,6 @@
 // How long a name takes to appear, and to make room for the name of another player.
 #define k_name_switch_seconds 0.25f
 
-// Returns the player record for this handle.
 static inline s_player_datum *game_engine_player_get(long player_index)
 {
 	return (s_player_datum *)(g_player_records->data + (player_index & k_player_slot_mask) * sizeof(s_player_datum));
@@ -84,9 +83,8 @@ void player_marker_update(long player_index)
 	}
 }
 
-// Fades the name of the player whom a local player aims at. It appears in a quarter of a second. It goes in a
-// second if the player aims at nobody, or in a quarter of a second for the name of another player, which
-// follows once the old name is gone.
+// Fades the name of the player whom a local player aims at. A full fade takes about a quarter
+// second, or about a second to fade out with no target. A new name waits for the old one to fade.
 // @retail 0x161f30
 void player_name_update_target_fade(long player_index)
 {

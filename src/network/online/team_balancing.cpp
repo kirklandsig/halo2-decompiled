@@ -3,7 +3,7 @@
 // A party is a group that joined together. The largest parties are placed first, each on the smallest team.
 // Then parties trade places between two teams as long as a swap helps. A swap wins by evening out player counts,
 // then by reducing the combined cost of differences in total weight and at each rank.
-// A player's weight is their level in the playlist. Their rank is their place on the team, greatest weight first.
+// Weight is the playlist level or NONE if missing. Rank is the place on the team, greatest weight first.
 // The playlist can classify parties of certain sizes as party teams, which trade places only with each other.
 // Matchmaking first tries whole parties. A playlist without party limits then lets it place each player alone.
 // Start at balance_teams, near the end. balance_teams_can_add tests whether more players fit.
@@ -35,7 +35,7 @@ struct s_balance_player
 	}
 };
 
-// A party stays together. Matchmaking supplies each player's playlist level as the weight.
+// A party stays together. The count-only check gives every player zero weight.
 struct s_balance_party
 {
 	bool is_party_team;  // Its size puts it in the group of parties that can swap only with each other.
@@ -390,14 +390,12 @@ long s_balance_solution::smallest_team() const
 	return smallest;
 }
 
-// Marks the problem unsolved until an assignment fits.
 // @retail 0x91a00
 s_balance_problem::s_balance_problem()
 {
 	success = false;
 }
 
-// Starts the search with no improvement recorded.
 // @retail 0x91b30
 s_balance_optimizer::s_balance_optimizer()
 {
@@ -642,7 +640,7 @@ bool balance_teams_by_count(long team_count, long maximum_team_size, bool has_pa
 /* Returns true if the extra players fit within the team size limit and the adjusted imbalance
    does not exceed maximum_imbalance. Each remaining open slot offsets one player of imbalance.
    Adds the extra players as one new party, or individually if use_parties is false.
-   Always supply party_indices. A new party needs the next index. */
+   Supply party_indices for existing players even if use_parties is false. */
 // @retail 0x91f00
 bool balance_teams_can_add(long extra_count, long team_count, long maximum_team_size, bool has_party_teams,
 	long party_team_minimum, long party_team_maximum, bool use_parties, long maximum_imbalance, long player_count,

@@ -1,7 +1,7 @@
 /* The sphere welder updates the contacts of a sphere with a collection of shapes, such as a surface made of
-   triangles. It keeps triangle face contacts. It discards an edge or corner contact that lies behind the
-   plane of a closer or equally close contact, or in front of it by no more than the plane tolerance.
-   A contact that penetrates deeper than 0.1 always stays. Other shapes report their contacts directly. */
+   triangles. It discards an edge or corner contact that lies behind the plane of a closer or equally
+   close contact, or in front by no more than the plane tolerance. Face hits and hits over 0.1 deep
+   survive this test. Output requires a contact ID. Other shapes report their contacts directly. */
 
 #ifndef PHYSLIB_SPHERE_CONTACT_WELDING_H
 #define PHYSLIB_SPHERE_CONTACT_WELDING_H

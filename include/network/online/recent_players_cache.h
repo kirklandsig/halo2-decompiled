@@ -14,7 +14,7 @@ struct s_cached_player_source;
 struct s_network_session_player;
 
 extern bool g_player_configuration_cache_save_enabled;
-extern dword g_player_configuration_cache_save_time; /* Last save attempt in milliseconds. */
+extern dword g_player_configuration_cache_save_time; /* Startup or last save attempt (ms). */
 
 /* Returns true if it finds the next recently met player who is neither local nor a guest and has
    an online account and a name. Copies the player if player is not null.

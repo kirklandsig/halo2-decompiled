@@ -55,7 +55,7 @@ enum
 	k_unit_color_mask = (1 << k_appearance_colors) - 1
 };
 
-// Camouflage strength and fade rate run from 0 to 1 and travel as whole numbers from 0 to 62. A step is 1/62.
+// The sender clamps camouflage strength and fade rate to [0, 1] and encodes them in steps of 1/62.
 #define k_camouflage_scale 62.0f
 #define k_camouflage_step 0.016129032f
 // The initial fade rate is a change in strength per second. The end rate is a factor that
@@ -232,7 +232,7 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 	dword *flags = read_flags;
 	s_simulation_unit_state *update = (s_simulation_unit_state *)state;
 
-	// A control update may name a player or an actor, never both.
+	// Reject an update that names both a player and an actor.
 	if (bitstream_read_flag(stream))
 	{
 		if (bitstream_read_flag(stream))
@@ -470,7 +470,6 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 			}
 			flags_writer_end(&writer);
 
-			// Send the desired aim and the requested weapon for each hand.
 			if (flags_writer_begin(&writer, k_unit_aim_field, "desired-aiming-vector-exists"))
 				bitstream_write_direction(stream, &update->desired_aim_direction);
 			flags_writer_end(&writer);
@@ -508,7 +507,6 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 				++slot_index;
 			} while (slot_index < k_unit_weapon_slot_count);
 
-			// Finish with grenade counts and the camouflage fade.
 			if (flags_writer_begin(&writer, k_unit_grenades_field, "grenade-counts-exists"))
 				bitstream_write_buffer(stream, update->grenade_counts, k_grenade_counts_bits);
 			flags_writer_end(&writer);
@@ -520,7 +518,6 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 			}
 			flags_writer_end(&writer);
 
-			// Report only the groups that fit and were kept.
 			*written_flags |= writer.written;
 			result = true;
 		}
@@ -539,7 +536,7 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 	if (update_flags & k_object_update_mask)
 		simulation_object_apply_state(this, update_flags & k_object_update_mask, object_index, state);
 
-	// Resolve the player slot to a live player or NONE before switching controllers.
+	// Resolve the slot to a player handle or NONE before switching controllers.
 	if (update_flags & k_unit_control_flag)
 	{
 		long player_handle = NONE;

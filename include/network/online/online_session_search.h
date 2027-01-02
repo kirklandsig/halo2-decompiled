@@ -1,4 +1,4 @@
-/* Searches for games that fit a party, measures the connection to each host and selects a session to join.
+/* Searches for games that fit a party, probes candidate hosts and selects a session to join.
    The game can also read the result of a lookup by session ID. A host can remove its own listing. */
 
 #ifndef ONLINE_SESSION_SEARCH_H
@@ -42,9 +42,9 @@ bool __fastcall online_match_get_found_session(long task_index, s_online_match_s
    immediately. */
 long __fastcall online_match_session_delete(s_online_match_session_info const *session, bool *unavailable);
 
-/* Keeps the search from choosing a session again. During an active search, marks the first measured result matching
-   the session ID in the host's reply as seen and drops it as a candidate. If it was unseen, saves its listing ID for
-   later queries unless already recorded or the seen list is full. */
+/* During an active search, finds the first measured result matching the session ID in the host's reply.
+   If unseen, marks it seen, drops it as a candidate and saves its listing ID for later queries unless
+   already recorded or the seen list is full. */
 void __fastcall session_search_mark_session(s_session_search *search, s_search_session const *session);
 
 /* Reports how far the search has widened the range of player levels and counts the valid sessions and

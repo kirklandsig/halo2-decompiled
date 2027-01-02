@@ -14,13 +14,13 @@ enum
 	k_dispatch_response_count = s_physlib_collision_dispatcher::k_physlib_response_type_count
 };
 
-/* Each ordered pair of shape types has a function that supplies its collision agent and three queries.
+/* Each ordered pair of shape types has an agent factory and three query functions.
    An exact match has level 0. Each alternate type or wildcard adds one.
    Reset restores the four default handlers and sets each level to 100 without changing the registered types. */
 struct s_physlib_agent_reset_view
 {
 	char reference_header[k_dispatch_reference_bytes];
-	void *default_agent_factory; /* Creates the default agent. */
+	void *default_agent_factory; /* Returns the empty agent. */
 	char factories_and_masks[k_dispatch_handler_offset - k_dispatch_base_bytes];
 	void *create[k_dispatch_shape_count][k_dispatch_shape_count];
 	s_physlib_agent_callback penetration[k_dispatch_shape_count][k_dispatch_shape_count];
@@ -28,7 +28,7 @@ struct s_physlib_agent_reset_view
 	s_physlib_agent_callback linear_cast[k_dispatch_shape_count][k_dispatch_shape_count];
 	s_physlib_agent_pair_record pair_records[k_dispatch_shape_count][k_dispatch_shape_count];
 
-	/* Restore the default creator, empty queries and lowest priority for every pair. */
+	/* Restore the default creator, empty queries and level 100 for every pair. */
 	void reset();
 };
 

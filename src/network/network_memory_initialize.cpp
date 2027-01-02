@@ -36,16 +36,11 @@ enum
 	k_single_connection_capacity = 1
 };
 
-// The lengths of the blocks that the network heap hands out, for the allocator of a library that is linked into the game.
-// All blocks of one length make up a bucket. A request goes to the bucket with the shortest length that holds it. The
-// first table covers 4 to 960 bytes and the second 1 to 64 KB. A row of zeros ends each table.
-// Each row has four numbers:
-// - the length of the blocks in bytes;
-// - how many blocks of this length are kept ready outside their pages, here none;
-// - the size of a chunk in bytes. Blocks do not cross from one chunk into the next, so what is left of a chunk is lost;
-// - the size in bytes of a page, the piece of memory that is divided into blocks of this length.
+// The network heap passes these block sizes to the allocator. The first table covers 4 to 960 bytes and
+// the second 1 to 64 KB. A row of zeros ends each table.
 // The game itself reads none of them. halo2-xbox-libs (README.md), the project for the console's libraries, has the
 // allocator. The port has one of its own (port/library/pages.c) and reads only the first and the third number.
+// The first gives the block size in bytes. The port takes the first size that fits, if any.
 // It uses the third as the preferred number of bytes to fetch from the page heap, rounded up to whole pages.
 // If that fails, it can try the fewest pages that hold one block.
 dword g_network_heap_small_bucket_table[] =
@@ -105,15 +100,14 @@ dword g_network_heap_large_bucket_table[] =
 	0, 0, 0, 0
 };
 
-// The lengths of the bit vectors that the allocator keeps, in words of 32 bits. Each page has one, with two bits for each
-// of its blocks. The allocator takes the shortest of the four that is long enough.
+// The network passes these bit vector sizes to the allocator. The port ignores them.
 dword g_network_heap_bit_vector_sizes[] =
 {
 	1, 4, 16, 64
 };
 
 /* Initialize an empty window with room for the given number of sequence numbers.
-   The window stays inactive until the stream opens. */
+   The first packet starts the receive window. */
 static __forceinline void stream_window_construct(s_sequence_window *window, long capacity)
 {
 	window->head = 0;
@@ -204,15 +198,8 @@ CHECK_SIZE(s_simulation_distribution_storage, sizeof(s_simulation_distribution))
 // The library's allocator, which hands out blocks of memory from pages. Its methods are not part of this source.
 // The empty slot gives each class its own virtual table.
 // Both declarations of v0 match the library stand-in in src/stubs/page_allocator.cpp.
-// The arguments of the constructor, as the library uses them:
-// - small_sizes and large_sizes: the two tables above, small_step and large_step the steps in bytes between the entries of
-//   its own tables that lead from a size to a row;
-// - page_list_count: the number of lists in the table that finds the page of an address. recent_page_count is the size of a
-//   second table for the pages looked up last, which is in use after recent_page_delay look-ups;
-// - kept_free_bytes: how much empty memory it keeps instead of giving the pages back to heap;
-// - bit_vector_sizes: the table above; heap: the c_page_heap that the pages come from;
-// - reuses_freed_blocks: whether a freed block may be handed out again at once;
-// - shares_pages: whether other heaps may free its blocks; needs_locks: whether several threads use it.
+// The port takes the two size tables and the page heap. It uses page_list_count as the size in bytes
+// at which to skip the small table and ignores the remaining options.
 // port/library/docs/network_pages.md tells what the port makes of each.
 class c_paged_heap_allocator
 {
@@ -327,7 +314,6 @@ void __stdcall network_memory_initialize(long stage)
 	long size;
 	long i;
 
-	// Choose how many peers and views fit in this memory stage.
 	if (stage <= _game_memory_stage_shared)
 	{
 		g_simulation_view_capacity = g_link_connection_capacity = k_maximum_link_connections;

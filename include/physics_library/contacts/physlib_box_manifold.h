@@ -1,7 +1,7 @@
 /* The collision agent for a pair of boxes keeps up to eight contacts from one collision step
    to the next. This set of contacts is the manifold. Each contact identifies the features
    that touch and the ID the contact manager assigned. The agent tests whether the shared
-   normal still holds and removes contacts that disagree with a new normal. */
+   normal still holds. It prunes by alignment only with both normals cached. */
 
 #ifndef PHYSLIB_BOX_MANIFOLD_H
 #define PHYSLIB_BOX_MANIFOLD_H

@@ -102,7 +102,7 @@ void machine_portals_clear_references(void)
 	}
 }
 
-// Gives each machine the portals that the BSP lists for it. The identifier, type and placement source must match.
+// Gives each BSP range to the first machine with matching identifier, type and placement source.
 // For _placement_source_with_origin_bsp the originating BSP must match too.
 // @retail 0x210f00
 void machine_portals_assign_references(void)

@@ -36,9 +36,9 @@ struct s_physlib_sphere_query_triangle
 	__m128 corners[k_physlib_triangle_corner_count];
 };
 
-/* The pair keeps its contact ID until the gap reaches the tolerance.
+/* The pair releases its contact ID when the gap reaches the tolerance.
    When a sphere touches a surface made of many triangles, the sphere welder (physlib_sphere_contact_welding.cpp)
-   keeps such an agent for each triangle nearby and drops contacts that repeat one another. It reads id and
+   keeps an agent per unfiltered triangle nearby and drops redundant edge or corner hits. It reads id and
    terms through a view of its own, c_physlib_triangle_part_agent.
    In both constructors, triangle points to the triangle body. Its first field, *triangle, points to the shape.
    contact_owner is the address of the contact manager that assigns contact IDs. */
@@ -56,11 +56,11 @@ public:
 		physlib_triangle_prepare_barycentric_terms((*triangle)->corners, terms);
 	}
 
-	/* Report the pair once on strict overlap. The input tolerance is ignored. */
+	/* Report the pair if the measured gap is negative. Ignore input. */
 	virtual void get_penetrations(void const *sphere_body, void const *triangle_body, void const *input,
 		void *collector);
 
-	/* Report a point on the rounded triangle for a gap below tolerance. */
+	/* Report a point for a gap below tolerance, even just past an edge. */
 	virtual void get_closest_points(void const *sphere_body, void const *triangle_body, void const *query,
 		void *collector);
 
@@ -89,7 +89,7 @@ public:
 		void *collector);
 
 	/* Runs the sphere-first contact update and reverses only the normals it adds.
-	   The point stays on the triangle. */
+	   The point stays in place. */
 	virtual void process_contacts(void const *triangle_body, void const *sphere_body, void const *input,
 		s_physlib_collision_output *output);
 };

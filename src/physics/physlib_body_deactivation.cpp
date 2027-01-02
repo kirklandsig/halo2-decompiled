@@ -77,7 +77,7 @@ char physlib_body_has_sleep_override(c_physlib_object_deactivator *deactivator)
 	return result;
 }
 
-// Returns true if the tighter motion limits allow sleep and no game override keeps the body awake.
+// Returns true if the strict motion limits allow sleep and no game override keeps the body awake.
 // An override skips the motion test.
 // @retail 0x1d1870
 s_physlib_sleep_test_result c_physlib_object_deactivator::physlib_body_can_sleep_strict(void *body)
@@ -87,7 +87,7 @@ s_physlib_sleep_test_result c_physlib_object_deactivator::physlib_body_can_sleep
 		c_physlib_motion_deactivator::physlib_body_can_sleep_strict(body);
 }
 
-// Returns true if the looser motion limits allow sleep and no game override keeps the body awake.
+// Returns true if the relaxed limits allow sleep and no game override keeps the body awake.
 // An override skips the motion test.
 // @retail 0x1d18c0
 s_physlib_sleep_test_result c_physlib_object_deactivator::physlib_body_can_sleep_relaxed(void *body)

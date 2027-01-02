@@ -38,8 +38,8 @@ c_physlib_buffered_reader::~c_physlib_buffered_reader()
 
 // @retail 0x2d9bd0 deleting c_physlib_buffered_reader
 
-// Takes a reference to the source and allocates a buffer of size_ bytes, aligned to 64 bytes. Nothing is read
-// yet.
+// Takes a reference to the source and requests size_ bytes with 64-byte alignment.
+// Nothing is read yet.
 // @retail 0x2d9c00
 c_physlib_buffered_reader::c_physlib_buffered_reader(c_physlib_stream_reader *source_, long size_)
 	: source(source_), position(0), end(0), capacity(size_), mark(-1), mark_limit(-1)

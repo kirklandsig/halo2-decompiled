@@ -1,5 +1,5 @@
-/* Tree agents can reuse a list of overlapping children. An attempt to shatter a surface disables reuse
-   even if the surface stays intact. */
+/* Tree agents can reuse a list of overlapping children. Area damage disables reuse after a
+   shatter attempt, even on failure. */
 
 #ifndef PHYSLIB_TREE_AGENT_REUSE_H
 #define PHYSLIB_TREE_AGENT_REUSE_H

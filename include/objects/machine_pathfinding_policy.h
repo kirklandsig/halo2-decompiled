@@ -17,7 +17,7 @@ enum e_machine_tag_pathfinding_policy
 enum e_machine_pathfinding_policy
 {
 	_machine_pathfinding_skip_obstacle = 0,
-	/* Paths use the machine's own sectors, if it has any in the current structure. The machine is no obstacle. */
+	/* With sectors in the current structure, only marked collision spheres can obstruct a path. */
 	_machine_pathfinding_object,
 	_machine_pathfinding_obstacle,
 	/* For a machine without a tag, or with a policy in the tag that is none of the three. Skips the obstacle too. */

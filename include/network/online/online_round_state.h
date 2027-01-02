@@ -13,8 +13,8 @@
 enum { k_matchmaking_statistics_size = 0x70f8 };
 #define ONLINE_ROUND_STATE_OFFSET 0x70c4
 
-/* How far this console's round has come. While it is registered and the console is connected, the game requests an
-   extension after each third of the registration time. */
+/* While connected and registered, the console waits a third of the registration time
+   from the end of registration or the last extension task to ask again. */
 enum e_online_round_state
 {
 	_online_round_state_none,
@@ -64,7 +64,7 @@ struct s_online_round_state
 	long task;                   /* registration or report task index, or NONE */
 	long extend_time;            /* network time in ms at registration or the last completed extension attempt */
 	long extend_task;            /* While registered, the extension task index or NONE. Reporting can leave it set. */
-	long unknown28;              /* nothing reads or sets it */
+	long unknown28;              /* zeroed at startup */
 	s_session_id results_round_id;
 };
 

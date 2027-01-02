@@ -104,7 +104,6 @@ struct s_player_slot_sign_in_view
 	long session_user_index;  /* NONE until a session user is assigned. */
 	byte skipped_session_and_profile_data[0x208 - 0x8];
 	s_player_slot_profile sign_in_profile;
-	// Presence describes the player's activity to friends.
 	byte skipped_online_and_presence_data[sizeof(s_player_slot) - 0x208 - sizeof(s_player_slot_profile)];
 };
 
@@ -133,8 +132,8 @@ inline long next_controller_index(long index)
 /* Tells whether two gamertags are exactly the same. A difference in upper or lower case makes them different. */
 bool __fastcall gamertag_is_equal(char const *first_gamertag, char const *second_gamertag);
 
-/* Fails a pending sign-in or finishes a pending sign-out when the waiting screen closes during a change
-   of logon users. profile_argument points to the controller's s_player_slot_profile. */
+/* Fails a sign-in or finishes a sign-out if the wait screen closes with a change-users task
+   while logged on. profile_argument points to the controller's s_player_slot_profile. */
 void __fastcall player_slot_on_task_close(void *profile_argument);
 
 #endif

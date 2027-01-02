@@ -61,8 +61,8 @@ s_location *object_get_root_location(long object_index, s_location *location)
 }
 
 // Writes the root object's linear and angular velocities to the requested outputs.
-// With a valid main rigid body, it reads that body's velocities or writes zero vectors if the root
-// is stationary. Without a valid body, it uses the root's stored velocities even at rest.
+// It reads the main body's velocities, or zeros if the root is marked at rest
+// or the body is fixed. Without a valid body it uses the root's stored velocities even at rest.
 // Either output may be null.
 // @retail 0xba1d0
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity)

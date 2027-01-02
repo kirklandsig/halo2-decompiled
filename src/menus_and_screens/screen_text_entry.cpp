@@ -119,7 +119,6 @@ enum e_keyboard_text_error
 	_keyboard_text_is_unavailable
 };
 
-/* The labels of the screen: the text that is typed, and the prompt. */
 enum
 {
 	_keyboard_label_text = 2,
@@ -129,7 +128,6 @@ enum
 /* Room for the longest text, with the terminator: the copy for B and Back, and a clan's description, motto or URL. */
 enum { k_keyboard_text_capacity = 0x100 };
 
-/* The keyboard on screen and the text that it edits. */
 class c_virtual_keyboard_screen : public c_ui_screen
 {
 public:
@@ -349,8 +347,8 @@ const char g_virtual_keyboard_key_grid_table[k_keyboard_row_count][k_keyboard_co
 const wchar_t g_gamertag_allowed_letters[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 wchar_t const *const g_gamertag_allowed_digits = L"0123456789";
 
-/* The most characters that the player can type, without the terminator. The short limit is for names,
-   the long one for everything else. A smaller buffer stops typing sooner. */
+/* The most characters that the player can type, without the terminator. Only names other than
+   gamertags use the short limit. A smaller buffer stops typing sooner. */
 enum
 {
 	k_short_name_length = 16,
@@ -733,7 +731,7 @@ void c_virtual_keyboard_screen::update_title()
 		virtual_keyboard_set_string(this, team.wszURL, k_keyboard_text_capacity);
 		break;
 	}
-	// The screen always has a title. A label for the prompt can be missing.
+	// The title can be hidden. A label for the prompt can be missing.
 	title.widget_text_set_from_screen(title_id);
 	if (prompt)
 	{
@@ -963,7 +961,7 @@ long c_virtual_keyboard_screen::check_string()
 /* Does what the key stands for: types its label, edits the text, changes the layout or finishes the entry.
    Character keys insert as much of their labels as fits.
    If Done rejects the text, the keyboard stays open and requests an error dialog.
-   A pending team task would block every key for a message, but nothing in the game starts one. */
+   A pending team task would block every key for a message, but team_task stays NONE. */
 // @retail 0x2382d6
 void c_virtual_keyboard_screen::press_key(short key)
 {
@@ -995,8 +993,8 @@ void c_virtual_keyboard_screen::press_key(short key)
 			if (error)
 			{
 				// Profiles, variants and the unused pairs of names each have a dialog for invalid text and one for
-				// a name that is taken. If storage is unavailable, names that need an availability check
-				// count as taken. A new or saved variant can still keep its original name.
+				// a name that is taken. Without a storage cache or drive, checked names count as taken.
+				// A new or saved variant can still keep its original name.
 				// The unused pairs have no check that could find a name taken.
 				// Gamertags have one dialog. Of the entries after them only a new clan name can be rejected.
 				if (type > _virtual_keyboard_profile_name)
@@ -1086,7 +1084,6 @@ void c_virtual_keyboard_screen::press_key(short key)
 	case 34:
 	case 35:
 		{
-			// The first call gives the text object of the key, the second its characters.
 			word const *text = keys[key].widget_get_text()->get_characters();
 
 			for (long index = 0; text[index]; index++)
@@ -1213,7 +1210,7 @@ bool c_virtual_keyboard_screen::insert(word character)
 
 			if (size > 0)
 			{
-				// The ranges can overlap. The original's memcpy moves such bytes correctly in either direction.
+				// The ranges can overlap when the cursor is before the end of the text.
 				memcpy(insertion_point + 1, insertion_point, size);
 			}
 			*insertion_point = character;
@@ -1249,9 +1246,9 @@ void c_virtual_keyboard_screen::clear_if_selected()
 	}
 }
 
-/* Deletes the whole text if it is selected, otherwise the character to the left of the cursor.
-   Without a selection it also cuts the text to the limit for typing, unless the cursor is at the start.
-   A cursor beyond that limit only moves one place left. It requests the cursor sound in every case. */
+/* Deletes the selection or the character to the left of the cursor. Past the start, it also cuts the
+   text to the typing limit. Beyond that limit it skips the copy but still cuts the text and moves
+   the cursor left. It requests the cursor sound in every case. */
 // @retail 0x238a05
 void c_virtual_keyboard_screen::backspace()
 {
@@ -1488,8 +1485,8 @@ void virtual_keyboard_precache_key_glyphs(c_virtual_keyboard_screen *keyboard, l
 	}
 }
 
-// Returns true if the name of a variant copy counts as free: an attempt to open a save of that name and type fails,
-// for whatever reason. Returns false if storage is unavailable. An unchanged name is tested too.
+// Returns true for a variant copy on any error opening the save, even for an unchanged name.
+// Without a storage cache or drive the check returns false before trying to open the save.
 // @retail 0x2380a6
 bool __stdcall virtual_keyboard_can_name_copy(c_virtual_keyboard_screen *keyboard)
 {
@@ -1743,8 +1740,8 @@ bool finish_clan_invite_gamertag(c_virtual_keyboard_screen *keyboard)
 
 #define k_opaque_white 0xffffffff
 
-/* The clamp argument of ui_draw_sprite. It keeps the samples inside the image. Both draws below take
-   the whole image, so it makes no difference to either. */
+/* ui_draw_sprite can cap the right and bottom texture coordinates at 1.
+   Both draws use the whole image, so it makes no difference to either. */
 enum
 {
 	k_keyboard_clamp_selection = 1,
@@ -1767,7 +1764,7 @@ void c_virtual_keyboard_screen::render(long screen_rect_address)
 	{
 		if (is_all_selected && string[0])
 		{
-			// Draw a white rectangle behind the text with the second image of the default bitmap.
+			// Draw the selection with the second image of the default bitmap.
 			s_render_globals_definition *render_settings = g_globals_tag->render_globals_count ?
 				(s_render_globals_definition *)g_globals_tag->render_settings : 0;
 			long tag_index = render_settings->default_bitmap.tag_index;

@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* Random bytes for identifiers of games and sessions. */
+/* Random bytes for game IDs, searches and joins. */
 
 #include "transport_and_bandwidth.h"
 #include "globals.h"

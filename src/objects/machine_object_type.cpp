@@ -167,7 +167,7 @@ struct s_machine_definition
 	byte unknown0cc[4];
 	real depowered_position_speed;
 	byte unknown0d4[0x118 - 0xd4];
-	real automatic_activation_radius;  /* World units. Near zero, the machine's own bounds count instead. */
+	real automatic_activation_radius;  /* World units. Below 0.0001, use the bounds radius. */
 	short type;  /* _machine_door, _machine_platform or _machine_gear */
 	word : 2;
 	word uses_static_lighting : 1;
@@ -247,7 +247,6 @@ __forceinline short machine_round(real value)
 	return (short)result;
 }
 
-// Sets or clears one bit of an object's flags.
 static inline void flags_set_bit(dword *flags, long bit, bool enabled)
 {
 	if (enabled)
@@ -344,14 +343,13 @@ void __stdcall machine_place(long machine_index, s_scenario_machine_placement *s
 	object_refresh_cluster_record(machine_index);
 }
 
-// Sets the dynamic_lighting bit of an object's flags.
 PRIVATE inline void machine_set_dynamic_lighting(dword *object_flags)
 {
 	*object_flags |= k_object_dynamic_lighting_flag;
 }
 
 // Sets up a new machine's lighting flags, gives it an empty range of portals and always returns true.
-// Every machine uses dynamic lighting. One tag bit enables both static lighting flags.
+// Sets dynamic_lighting. One tag bit sets flags 12 and 13. Bit 13 adds light samples.
 // The repeated test matches the original's code.
 // @retail 0x115190
 bool __stdcall machine_new(long machine_index, void const *placement, long out_of_memory_address)
@@ -400,8 +398,8 @@ void __stdcall machine_open_portals(long machine_index)
 }
 
 /* Runs the machine for one tick and returns true to keep it awake. Applies the forces of its phantoms, turns
-   a gear, requests automatic opening for nearby units and closing when the timer expires, updates the
-   door's portals and moves the rigid bodies along.
+   a gear, requests opening for nearby units, updates the door's portals, requests closing
+   when the timer expires and moves the rigid bodies along.
    An automatic door stays awake even on ticks when it skips its proximity check. */
 // @retail 0x1152e0
 bool __stdcall machine_tick(long machine_index)
@@ -485,7 +483,7 @@ bool __stdcall machine_tick(long machine_index)
 	if (!(machine->flags & k_machine_not_automatic_flag) && definition->type == _machine_door)
 	{
 		keep_awake = true;
-		// The machine index staggers checks of up to 16 units per door across four ticks.
+		// The machine index picks one tick in four to check up to 16 units at once.
 		// Distributed clients leave the check to the host.
 		if (!((g_game_time_globals->game_time + machine_index) & k_machine_door_check_tick_mask) &&
 			g_current_game->simulation_mode != _simulation_distributed_client)
@@ -543,8 +541,8 @@ bool __stdcall machine_tick(long machine_index)
 			{
 				if (machine->position_group_index != NONE)
 					device_group_request_value(machine->position_group_index, 1.0f);
-				// The next check is four ticks away. The count starts below zero because the close timer
-				// below, if it runs, adds one on this tick already.
+				// The next check is four ticks away. If the close timer runs on all four ticks,
+				// it counts from -3 to 1.
 				machine->door_open_ticks = k_machine_door_open_ticks_start;
 			}
 		}
@@ -664,7 +662,7 @@ bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *
 }
 
 /* Moves the keyframed bodies that the machine's animation drives.
-   Each follows its first model body's node or the root for NONE. With snap_immediately a body takes its new place at
+   Each needs a model body and follows the first one's node or the root for NONE. A snap moves it at
    once and both its velocities are cleared. Otherwise the physics library sets velocities that bring it there in one
    tick and ignores turns below 0.001 radians. */
 // @retail 0x115b10

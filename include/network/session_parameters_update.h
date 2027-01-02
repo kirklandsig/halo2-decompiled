@@ -14,7 +14,6 @@
 #include "saved_game_variant_types.h"
 #include <stddef.h>
 
-/* The bytes of an s_session_player from its name to its end. */
 enum
 {
 	k_session_roster_player_properties_size = sizeof(s_session_player) - offsetof(s_session_player, name)

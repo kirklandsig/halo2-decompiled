@@ -52,8 +52,8 @@ static inline bool mask_fits(dword mask, dword count)
 // Packs a request to join a session, including the players and any reservation timeout.
 // Each player has a level and a rating in the hopper, the matchmaking playlist. Adding one to both
 // lets zero stand for NONE in the message.
-// Matchmaking also sends the average, highest and lowest level of the party, its host's bandwidth, the
-// round-trip time, the search duration and an optional group ID.
+// Matchmaking also sends the average, highest and lowest level of the party, the best host's rates,
+// the round-trip time, the search duration and an optional clan ID.
 // @retail 0x000acc20
 void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_network_message_joining_request *message)
 {
@@ -92,7 +92,7 @@ void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_net
 
 // Unpacks a join request and returns true if the stream does not overflow and the player count passes its checks.
 // Both builds reject a negative count. Only the PC version checks that the players fit in the arrays before reading them.
-// A matchmaking request without a common group clears the group ID. Other join types leave it untouched.
+// A matchmaking request without a common clan clears the clan ID. Other join types leave it untouched.
 // @retail 0x000acfa0
 bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_network_message_joining_request *message)
 {
@@ -181,7 +181,7 @@ bool __stdcall leave_session_decode(s_bitstream *stream, long size, s_session_id
 }
 
 // Packs a handoff: the roster index and the identity of the machine that is to become the host.
-// The outgoing host proposes it, and the machine confirms with the same fields.
+// The outgoing host proposes it to all peers. Each can echo the choice.
 // @retail 0xad320
 void __stdcall handoff_encode(s_bitstream *stream, long size, s_network_message_handoff const *message)
 {
@@ -213,9 +213,8 @@ bool __stdcall session_disband_decode(s_bitstream *stream, long size, s_session_
 	return false;
 }
 
-// Packs the answer of a machine that declines to act as the host. An outgoing host also sends it to name
-// its successor. If has_details is set, the message also says whether the machine knows the sender and, if
-// has_identity is set, which host the machine follows or who succeeds it. Otherwise it ends after that flag.
+// Packs the session ID and has_details. With details, the sender says whether it knows the peer.
+// If has_identity is set too, it names its host or, for an outgoing host, its successor.
 // @retail 0xad430
 void __stdcall host_decline_encode(s_bitstream *stream, long size, s_network_message_host_decline const *message)
 {
@@ -430,9 +429,8 @@ SESSION_CONTROL_DECODE(host_reestablish)
 SESSION_CONTROL_DECODE(peer_reestablish)
 SESSION_CONTROL_DECODE(peer_establish)
 
-// Enters the messages of this file in the table of message types, each with its name, its size and
-// its two functions. The sizes describe the records in memory. The number of bits sent depends on
-// their fields.
+// Registers each name, size, encoder and decoder, plus a comparison callback for clock messages.
+// The sizes describe the records in memory. The number of bits sent depends on their fields.
 // @retail 0xadab0
 void network_message_types_register_join_and_host(c_network_message_type_table *collection)
 {

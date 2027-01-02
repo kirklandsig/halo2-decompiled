@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* The list on the clan tab of the online Y menu, and the bar that switches between the menu's tabs.
    An Xbox Live user who is not a guest can request the menu with Y from the main menu or a pause screen.
-   The list shows clan members, players who invited the user and players the user invited.
+   The list shows clan members, invitation senders and pending recruits.
    Start with update_tree for assigning rows, bind_item_row for filling one and handle_item for selecting one.
    The empty row lets the user invite a player or start a clan.
    c_y_menu_tab_bar::on_event moves focus among visible tabs. */
@@ -34,7 +34,6 @@
 
 enum { k_clan_submenu_open_flags = 0 };
 
-// Registers the handler for selecting a clan row.
 // @retail 0x2b3f15
 c_y_menu_clan_list::c_y_menu_clan_list(word user_flags) :
 	c_y_menu_list(user_flags),
@@ -176,7 +175,7 @@ void c_y_menu_tab_bar::initialize()
 // Handles tab navigation and returns true if the tab bar or the base widget handles the event.
 // Left and right skip hidden tabs and wrap at the ends. With focus set, at least one tab must be visible.
 // Both directions play the sound and count as handled even if focus stays put.
-// The base widget handles other events.
+// Other events go to the base widget.
 // @retail 0x2b41ea
 bool c_y_menu_tab_bar::on_event(s_widget_event *event)
 {

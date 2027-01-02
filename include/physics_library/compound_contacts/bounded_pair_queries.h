@@ -66,7 +66,6 @@ public:
 	/* Releases the child agents, then deletes this agent. */
 	virtual void cleanup() { physlib_tree_agent_cleanup(); }
 
-	/* Tells whether the agent exchanges the two bodies. This one does not. */
 	virtual void is_swapped(bool *result) { *result = false; }
 
 	/* Checks each child against the changed collision filter. Accepted children get a new or refreshed agent,

@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // The convex contact welder discards contacts hidden by neighboring parts of a shape.
-// It reserves a 256-byte shape buffer for each cached child agent that tests one part against the convex body.
+// It reserves a 256-byte shape buffer for each child entry, including filtered parts.
 // Its agents also handle overlap and closest point queries that put the wrapped tree first.
 #include "physlib_weld_shape_arrays.h"
 #include "physlib_referenced_objects.h"
@@ -25,7 +25,7 @@ inline void *physlib_welder_stack_allocate(long size)
 	return block;
 }
 
-// Reserves one temporary child shape per agent on the allocator's stack.
+// Reserves one shape buffer per child entry on the allocator's stack.
 // The high bit of the capacity tells the base array that the initial block is borrowed.
 // @retail 0x2f9c10
 s_physlib_part_buffer_stack::s_physlib_part_buffer_stack(long capacity)
@@ -67,8 +67,8 @@ void c_physlib_tree_penetration_query::physlib_reversed_convex_welder_penetratio
 }
 
 // Finds the closest points between the wrapped tree and the convex body.
-// The tree agent takes the unwrapped tree second. Each cached agent tests the convex
-// body against one tree part. The collector restores the caller's body order, moves
+// The tree agent takes the unwrapped tree second. Each nonempty agent tests
+// one tree part. The collector restores the caller's body order, moves
 // the contact point to the convex body and reverses the normal.
 // @retail 0x2f9dc0
 void c_physlib_tree_closest_points::physlib_reversed_convex_welder_closest_points(

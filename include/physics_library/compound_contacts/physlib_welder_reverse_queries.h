@@ -15,10 +15,10 @@ void __cdecl physlib_welder_reverse_closest_points(
 	s_physlib_child_query_body const *wrapped_body, s_physlib_child_query_body const *other_body,
 	s_physlib_distance_query_input const *input, long point_collector);
 
-/* Tests a sweep of the wrapped tree against the other body.
-   The tree query casts the other body in the opposite direction. Both collectors use the
-   original direction to put hits back in the caller's frame. The optional second collector
-   gets contacts at the start. Both bodies are s_physlib_child_query_body records
+/* Tests a sweep of the wrapped tree by casting the other body in reverse.
+   The collectors shift points by the original displacement times the hit fraction,
+   or times the signed separation for the optional starting contacts.
+   Both bodies are s_physlib_child_query_body records
    (physlib_wrapped_shape_queries.h). input points to an s_physlib_swapped_cast_query (physlib_reversed_cast.h). */
 void __cdecl physlib_welder_reverse_linear_cast(
 	void const *wrapped_body, void const *other_body, void const *input, void *collector, void *start_collector);

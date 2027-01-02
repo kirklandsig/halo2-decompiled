@@ -98,7 +98,7 @@ public:
 class c_physlib_distance_tree_shape : public c_physlib_distance_shape_view
 {
 public:
-	long reference_data; // Block size and reference count.
+	long reference_data; // Size, flags, reference count.
 	long user_value;
 	c_physlib_distance_shape_view const *container;
 };

@@ -17,10 +17,10 @@ struct s_unit_control_input;
    result alone for other riders, a missing unit or an object without a received entity. */
 bool __fastcall simulation_player_get_motion(long player_index, s_player_object_motion *result);
 
-/* Fills the packet's trigger, dry fire and aim target fields for both hands. A dry fire is a pull on an empty
-   weapon. Clears the fields first and stops there if object_index is NONE.
-   Tries held weapons, vehicle weapons and mounted turrets in order, stopping at the first pair
-   with either hand occupied. Reports charging or fire requests, consumes pending dry fires
+/* Fills the packet's trigger, dry fire and aim target fields for both hands. A dry fire is a rejected
+   shot attempt. Clears the fields first and stops there if object_index is NONE.
+   Tries held weapons, then vehicle weapons if both hands are empty. If still empty, fills each hand
+   from mounted turrets. Reports charging or fire requests, consumes pending dry fires
    and takes the shared aim target from source for fire requests that need it. */
 void __fastcall simulation_control_read_weapon_triggers(
 	long object_index, s_object_aim_target *source, s_simulation_control_packet *result);
@@ -29,7 +29,7 @@ void __fastcall simulation_control_read_weapon_triggers(
    an s_player_action. Starts with the unit's weapon set and zoom, or NONE for both if object_index is NONE.
    Accepts requested slots only for a matching set identifier and a requested zoom only if it differs
    from NONE. If both hands select the same slot, the offhand goes empty.
-   Reading the weapons clears their pending dry fire flags. */
+   Reading each trigger clears the pending dry fire flag of its first barrel, if valid. */
 void __fastcall simulation_control_from_player_action(
 	s_simulation_control_packet *output, const byte *input_data, long object_index);
 

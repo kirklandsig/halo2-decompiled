@@ -40,8 +40,8 @@ static inline void online_file_request_receive(s_pending_request *request, long 
    is available, no account needs management and all required services are available.
    Stores the e_online_logon_status in the task. A connected console can still fail these checks.
    On success, refreshes the mute lists and clears the presence of signed-in users who are not guests.
-   Friends see them as offline until the game reports a state of its own. Starts voice and requests user
-   settings. Only a new sign-in also requests the three shared files, starts the friends service and
+   Tries to start voice and requests settings for non-guests with an unknown access level.
+   Only a new sign-in also requests the three shared files, starts the friends service and
    checks for new content. */
 // @retail 0x6bff0
 bool __stdcall online_logon_finish(s_online_operation_record *task)
@@ -91,11 +91,11 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 				}
 			}
 
-			// Refresh user state and start voice even when only the signed-in players changed.
+			// Refresh user state and try to start voice even on a change of users.
 			online_mutelists_refresh(users);
 			online_presence_clear(users);
 			voice_start_engine();
-			// The three shared files use the first signed-in controller whose user is not a guest.
+			// Shared files use the first non-guest slot with a valid logon user.
 			// The settings request checks each signed-in user separately.
 			controller = player_slot_find_online_user(users);
 			bungienet_user_settings_request_all();

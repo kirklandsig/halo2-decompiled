@@ -27,7 +27,7 @@ struct s_object_attachment_view
 		struct
 		{
 			word : 5;
-			word has_fixed_motion : 1; /* The rigid bodies built for the object never move. */
+			word has_fixed_motion : 1; /* Build rigid bodies with fixed motion. */
 		};
 		struct /* the same bit, read as a byte */
 		{
@@ -58,7 +58,7 @@ CHECK_SIZE(s_object_attachment_header, 0xc);
 void __fastcall object_children_reattach(
 	long object_index, long source_marker_name, long parent_marker_name, long child_marker_name);
 
-/* Fixes the object's rigid bodies in place or lets them move again. Rebuilds the physics component only when
+/* Sets or clears the fixed motion override. Rebuilds the physics component only when
    the setting changes. Ignores NONE. */
 void __fastcall object_set_fixed_motion(long object_index, bool fixed_motion);
 

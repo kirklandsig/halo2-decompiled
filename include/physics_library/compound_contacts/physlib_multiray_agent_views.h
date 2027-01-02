@@ -12,13 +12,12 @@ class c_physlib_multiray_agent_collector;
 class c_physlib_multiray_cleanup_owner;
 struct s_physlib_multiray_cleanup_entry;
 
-/* The agent as the query for the closest points sees it. */
 class c_physlib_multiray_closest_view
 {
 public:
-	/* Hands each hit to the collector in world coordinates. The fourth component of its position is how far beyond the
-	   end of the ray the hit lies, negative before the end. The body made of rays always comes first: the agent for
-	   the other order of the two bodies swaps them before it calls. Nothing reads input. */
+	/* Hands each hit to the collector in world coordinates. The fourth component of its position is
+	   the stored ray length times (hit fraction - 1). The query expects the rays first.
+	   The convex-first agent swaps the bodies before it calls. Nothing reads input. */
 	void physlib_multiray_convex_agent_closest(
 		s_physlib_multiray_agent_body const *ray_body, s_physlib_multiray_agent_body const *convex_body,
 		void const *input, c_physlib_multiray_agent_collector *collector);

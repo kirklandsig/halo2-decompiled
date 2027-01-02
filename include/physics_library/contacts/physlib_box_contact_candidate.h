@@ -20,9 +20,9 @@
    builders read it.
 
    A face contact gives one corner in both frames, the local coordinates of each box.
-   face_axis_or_first_edge is the face axis (0 to 2 on the first box, 3 to 5 on the second). For a new
-   contact, face_sign is the sign of the center offset from first to second along
-   that axis, with zero counting as positive. Saved contacts recover it from the key.
+   face_axis_or_first_edge is the face axis (0 to 2 on the first box, 3 to 5 on the second).
+   Face support sets face_sign from the center offset along that axis, first to second,
+   with zero counting as positive. Corner decoders recover it from the key.
 
    In the edge search, face_axis_or_first_edge and second_edge_key start as axis numbers and become
    packed keys, the two feature words of s_physlib_box_manifold_entry (physlib_box_manifold_entry.h).
@@ -133,7 +133,6 @@ public:
 	// Takes a point from the second box's frame to the first's.
 	void place(__m128 *out, __m128 const *point) const
 	{
-		// The aligned load takes the address of the vector's first float.
 		__m128 const local_point = _mm_load_ps((float const *)point);
 		*out = _mm_add_ps(_mm_add_ps(
 			_mm_mul_ps(axes[0], _mm_shuffle_ps(local_point, local_point, k_physlib_splat_x)),

@@ -13,7 +13,7 @@
 #include "physlib_sized_reference.h"
 #include "physlib_reference.h"
 
-/* Each list entry holds a shape pointer and its collision filter key. A missing filter gives key zero. */
+/* Each nonnull child gets its shape pointer and filter key. Without a key array the key is zero. */
 struct s_physlib_list_child_entry
 {
 	long shape;
@@ -167,8 +167,7 @@ struct s_physlib_shape_list_query_input;
 
 /* The list agent owns a slot per child. This class takes the list first.
    c_physlib_shape_list_agent_swapped in physlib_shape_list_registration.cpp takes it second.
-   Both use the same virtual signatures, so update_filter casts the arguments back to the body
-   types for that order.
+   Both use the same virtual signatures. Only the list-first update_filter casts its arguments.
    In physlib_shape_list_agent_queries.cpp, s_physlib_shape_list_body has the layout of
    s_physlib_list_parent_body and s_physlib_shape_list_query_input has the layout of
    s_physlib_list_agent_context. */

@@ -15,7 +15,7 @@
 #include "physlib_entity_registry.h"
 
 // Ordinary object slots give filter groups 1 through 0x800.
-// Fallen bodies share group 0x802, outside that range.
+// Layer 10 shares group 0x802, outside that range.
 #define k_fallen_body_filter_group 0x802
 
 // The first virtual functions of every shape, in their order. Only physlib_shape_get_kind is called here.
@@ -78,9 +78,9 @@ struct s_physlib_component_body_description_view
 
 // Builds a rigid body for the component from a shape, a pose in the world and the physical properties, and returns it.
 // An object with fixed motion overrides the requested motion.
-// Bodies in the same filter group never collide. A body's group is its object's slot plus one, so the bodies of one
-// object pass through each other. The bodies of fallen characters, in layer 10 (_physlib_collision_layer_biped_fallen),
-// all share one group, and they keep it when override_layer moves them to _collision_layer_override.
+// Bodies in the same filter group never collide. The group is the object's slot plus one except for
+// layer 10 (_physlib_collision_layer_biped_fallen). All bodies assigned that layer share one group
+// and keep it when override_layer moves them to _collision_layer_override.
 // @retail 0x1d70d0
 c_physlib_rigid_body *physlib_component_create_rigid_body(
 	s_physlib_component *component, s_physlib_shape_wrapper *shape, bool fold_transform, bool keep_tree,

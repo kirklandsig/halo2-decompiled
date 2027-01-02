@@ -87,8 +87,8 @@ void __stdcall physics_model_build_link_mask(s_physlib_component *component, s_p
 
 /* Selects a collision layer for the group's requested motion and object type.
    Fixed vehicles use the vehicle layer and other fixed bodies use the fixed layer.
-   Only moving crates use level, the group's highest body level. The flags of the first body can let
-   a moving vehicle or machine pass through the level, but not a keyframed machine.
+   Only nonfixed crates use level, the highest body level. The first body's flag can skip
+   level collisions for vehicles and machines. Keyframed machines skip them either way.
    The body factory can override the layer. */
 // @retail 0x1d69d0
 long physlib_component_select_collision_layer(s_physlib_component *component, long motion_kind, s_physics_model_owner *owner, long level, long first_body_index)
@@ -185,7 +185,7 @@ static __forceinline bool link_has_intact_constraint(s_physlib_component *compon
 // Pass the starting node as both start_node_index and current. The walk only hands start_node_index on
 // and ignores parent.
 // start_node_index and body_capacity travel as pointers to match the original's code.
-// The caller supplies enough output space. The walk never checks body_capacity.
+// Allow room for all bodies. The walk never checks body_capacity.
 // @retail 0x1d6630
 void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *motion_kinds,
 	dword const *link_mask, s_physics_body_groups *groups, void *start_node_index, long parent, long current,

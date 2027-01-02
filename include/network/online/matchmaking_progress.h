@@ -28,8 +28,8 @@ struct s_matchmaking_progress
 	long valid_result_count;        /* Valid sessions in this query, including those already seen. Clamped to 63. */
 	long public_player_count;       /* Filled public slots in those sessions. Clamped to 1023. */
 	long remaining_gather_time;     /* Seconds, 0 to 1023. */
-	/* Seconds left in the playlist's start delay, clamped to 0 through 1023. It stays at 1023 while the
-	   match has a number of players that it cannot start with. */
+	/* Seconds left in the playlist's start delay, clamped to 0 through 1023. The host subtracts time
+	   since the player count peaked. */
 	long remaining_start_time;
 };
 CHECK_SIZE(s_matchmaking_progress, 0x1c);

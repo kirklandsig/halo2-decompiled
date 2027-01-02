@@ -20,13 +20,13 @@ struct s_flag_byte
    copy_value copies the flag to output and returns output. */
 struct c_physlib_collector_stop_flag
 {
-	byte collector_vtable[4]; // Space for the virtual table pointer before the stop byte.
+	byte collector_vtable[4];
 	byte value;
 
 	byte *copy_value(byte *output) const;
 };
 
-/* An overlap query over a shape list stops when a child sets done. */
+/* The query stops after a child if the collector sets done. */
 struct c_physlib_shape_list_stop_collector
 {
 	virtual ~c_physlib_shape_list_stop_collector() {}

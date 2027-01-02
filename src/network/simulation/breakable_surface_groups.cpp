@@ -1,10 +1,10 @@
 // @flags /O2 /Ob1 /Gr
 /* Which breakable surfaces are still whole, and how a network game shares that.
-   The game reads the bits of the whole surfaces through breakable_surface_is_intact. For a network game
-   breakable_surface_build_groups, at the end, gives the surfaces of a structure bsp (one section of the level) up
-   to 256 slots, in eight groups of 32. Each group is one simulation entity, a record that the host keeps alike on
-   all machines, and sends the state of its surfaces to them. An instance is one placed copy of geometry that
-   the level repeats. Each copy has its own intact bits. */
+   The game reads the bits of the whole surfaces through breakable_surface_is_intact. In a distributed game
+   breakable_surface_build_groups assigns slots to surfaces of a structure bsp (one section of the level).
+   The table holds eight groups of 32 slots. For each group in use the host requests a simulation entity
+   to send the state of its surfaces. An instance is one placed copy of geometry that the level repeats.
+   Each copy has its own intact bits. */
 
 #include "game_loop.h"
 #include "structure_geometry.h"
@@ -39,7 +39,7 @@ static inline byte *bsp_bit_vector(long instance_index)
 	return &g_breakable_surface_state->instance_bits[g_scenario_loaded_structure][instance_index];
 }
 
-// Deletes the entities of the groups, except on a client, and forgets them.
+// Requests deletion on the host and clears the group identifiers.
 // @retail 0x185a30
 void breakable_surface_release_groups(void)
 {
@@ -71,7 +71,7 @@ void breakable_surface_clear_mappings(void)
 }
 
 // Builds the groups again for a new structure bsp. Only distributed games need them. There the host sends
-// changes to the clients. In a synchronous game every machine runs the same ticks.
+// changes to the clients.
 // @retail 0x183ee0
 void breakable_surface_initialize_for_bsp(void)
 {
@@ -148,7 +148,7 @@ byte *breakable_surface_intact_mask(long instance_index)
 }
 
 // Tells whether a surface is still whole. A bit of NONE (-1) always counts as intact.
-// A face that cannot break has bit number 255. The console looks it up like any other number.
+// The console tests bit 255 like any other bit.
 // For an instance this can read a later instance's bit. The PC counts a bit beyond the table as intact.
 // @retail 0x184000
 long breakable_surface_is_intact(long instance_index, long bit)
@@ -167,7 +167,7 @@ long breakable_surface_is_intact(long instance_index, long bit)
 }
 
 // Looks up the group entity for a breakable surface number in an instance (NONE for the structure).
-// An unmapped surface or a surface number of NONE leaves the unsigned slot byte at 0xff.
+// A cleared slot or a surface number of NONE gives the unsigned slot byte 0xff.
 // This differs from NONE (-1), so the lookup returns group 7's identifier, which may itself be NONE.
 // @retail 0x184400
 long breakable_surface_get_group_entity(long breakable_index, long instance_index)
@@ -197,7 +197,7 @@ long breakable_surface_get_group_entity(long breakable_index, long instance_inde
 s_breakable_surface_slot_tables g_breakable_surface_slot_tables;
 
 // Returns the identifier of the group that holds this surface, or NONE if the group has no identifier.
-// As in breakable_surface_get_group_entity, an unmapped surface selects group 7.
+// As in breakable_surface_get_group_entity, a cleared slot selects group 7.
 // With /Ob1 the group builder needs its own inline version of the entity lookup.
 PRIVATE inline long group_entity_for_surface_inline(long breakable_index, long instance_index)
 {
@@ -268,9 +268,9 @@ void breakable_surface_build_groups()
 	long slot_count = 0;
 	bool group_used[s_breakable_surface_slot_tables::k_surface_group_count] = { false };
 
-	// An unmapped surface has slot 0xff, so the lookup gives it the identifier of group 7. Once group 7 has one,
-	// normally with the 225th surface, all unmapped surfaces look assigned and get no slot. The original does
-	// the same.
+	// A cleared slot (0xff) selects group 7. Once that group has an identifier, normally on the 225th
+	// assignment, the walk skips surfaces with cleared slots. Before the first clear, untouched slots
+	// are zero and select group 0.
 	// Reserve the first slots for the structure itself.
 	for (long i = 0; i < collision_tree->surface_count; ++i)
 	{
@@ -294,7 +294,6 @@ void breakable_surface_build_groups()
 		s_level_cluster *cluster = &clusters_view->clusters[cluster_index];
 		for (long i = 0; i < cluster->instance_count; ++i)
 		{
-			// This walk reads the stored instance index as a signed short.
 			long instance_index = ((short *)cluster->instance_indices)[i];
 			s_structure_instance_definition *definition =
 				&loaded_section->instance_definitions[loaded_section->instances[instance_index].definition_index];
@@ -314,7 +313,7 @@ void breakable_surface_build_groups()
 		}
 	}
 
-	// A client will receive the real group identifiers from the host.
+	// Clients keep the slot maps for incoming updates.
 	if (g_current_game->simulation_mode == _simulation_distributed_client)
 	{
 		g_breakable_surface_slot_tables.active_group_count = 0;

@@ -291,8 +291,8 @@ void replication_entity_queue_deletion(c_replication_entity_channel *self, long 
 	}
 }
 
-// Records in the open packet that it carries this entity's creation. The entity then counts as sent until the packet
-// is acknowledged or lost.
+// Records the creation in the open packet until delivery or loss.
+// Even if allocation fails, the channel marks it sent.
 // @retail 0x98ac0
 void replication_entity_record_creation_sent(c_replication_entity_channel *self, long handle)
 {
@@ -311,7 +311,7 @@ void replication_entity_record_creation_sent(c_replication_entity_channel *self,
 	replication_entity_set_state(self, handle, _replication_entity_creation_sent);
 }
 
-// Records in the open packet that it carries this entity's deletion. The slot stays occupied until delivery.
+// Tries to record the deletion in the open packet. The slot stays occupied until delivery.
 // @retail 0x98b60
 void replication_entity_record_deletion_sent(c_replication_entity_channel *self, long handle)
 {
@@ -328,7 +328,7 @@ void replication_entity_record_deletion_sent(c_replication_entity_channel *self,
 	replication_entity_set_state(self, handle, _replication_entity_deletion_sent);
 }
 
-// Moves the sent fields out of the pending mask and records them for recovery if the packet is lost.
+// Tries to record the sent fields for recovery, then clears them from the pending mask.
 // @retail 0x98bf0
 void replication_entity_record_update_sent(long handle, c_replication_entity_channel *self, dword fields)
 {
@@ -339,7 +339,7 @@ void replication_entity_record_update_sent(long handle, c_replication_entity_cha
 		update->next = self->open_packet->updates;
 		self->open_packet->updates = update;
 
-		// Link the last outstanding update for this handle to the new one.
+		// The search for a prior update includes the new one.
 		s_replication_sent_update *previous_update = 0;
 		for (s_replication_sent_packet *packet = self->sent_packets; packet != 0; packet = packet->next)
 		{
@@ -536,7 +536,7 @@ static __forceinline void bitstream_finish_and_append(s_bitstream *channel_strea
 }
 
 // Writes one machine's packet from the events, entity changes and controls that its three channels offer.
-// Tries them in priority order and returns true if a candidate's estimated size exceeds the remaining budget.
+// Tries up to 256 in priority order. Returns true if it skips one whose estimate exceeds the remaining bits.
 // Smaller candidates can still fit. The packet carries events first, then entities, then controls.
 // A sequence of NONE writes only the channel terminators.
 // reserved_bits stay free for others and client_bits is not used.
@@ -653,7 +653,7 @@ static inline void sent_update_unlink(s_replication_sent_packet *first, s_replic
 
 // Handles the delivery or loss of the packet with this key and frees its records. An unknown key does nothing.
 // Lost creations and deletions wait to be sent again, but a creation gives way to a deletion that waits already.
-// Of the lost fields, only those that no later packet still in flight carries are sent again.
+// Only lost fields missing from later packets still in flight are marked dirty again.
 // On delivery, the last channel to confirm a deletion releases the entity.
 // @retail 0x992d0
 void c_replication_entity_channel::packet_retired(long key, bool is_delivered)

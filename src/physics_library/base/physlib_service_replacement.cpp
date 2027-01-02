@@ -15,7 +15,7 @@ c_physlib_output_stream_source *g_physlib_output_streams;
 c_sized_reference_base *g_physlib_stream_factory;
 
 // Drop one reference and delete the service when its count reaches zero.
-// If the service lies in the tag data of the loaded map, restore its last reference instead.
+// For addresses from the tag memory base through base + size, restore one reference instead.
 static void release_service(c_sized_reference_base *service)
 {
 	--service->reference_count;

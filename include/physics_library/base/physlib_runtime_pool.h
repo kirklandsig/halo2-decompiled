@@ -18,9 +18,9 @@ struct s_physics_pool_statistics
 };
 
 /* The caller must pass the runtime page pool. pages is the fixed limit of 118. used_pages counts
-   pages taken so far. free_size counts free bytes on the current small-block page, including the
-   end address, so it starts at one before the first page is taken.
-   used_fraction is the fraction of the whole pool occupied by live blocks.
+   pages taken so far. free_size is one plus the unused bytes on the current small-block page.
+   It starts at one. used_fraction counts live blocks at their class sizes
+   as a fraction of all 118 pages.
    metadata_size is zero and the per-class entries are cleared. */
 void __fastcall physlib_runtime_pool_get_statistics(
 	c_physlib_abstract_allocator *memory, s_physics_pool_statistics *statistics);

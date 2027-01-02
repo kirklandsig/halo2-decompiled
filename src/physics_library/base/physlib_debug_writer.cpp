@@ -1,13 +1,12 @@
 // @flags /O2 /GL-
 // The debug stream sends physics messages to both the debugger and standard output.
-// physlib_stream_free_block also releases storage if another physics stream fails during construction.
 #include <stdio.h>
 #include "physlib_reference_base.h"
 #include "physlib_buffered_writer.h"
 
 extern "C" void __stdcall OutputDebugStringA(char const *text);
 
-// Frees the stream's memory block if construction fails.
+// Frees a stream block using its recorded size.
 // @retail 0x2d7860
 void __cdecl physlib_stream_free_block(void *object)
 {
@@ -15,7 +14,7 @@ void __cdecl physlib_stream_free_block(void *object)
 		((c_physlib_reference_base *)object)->size_and_flags, k_physlib_stream_memory_class);
 }
 
-// The debug writer sends each write straight to both outputs, so flushing does nothing.
+// The debug writer sends nonempty writes to both outputs, so flushing does nothing.
 // It has no seek position. A seek returns 1 for failure and tell returns -1.
 // The original's virtual table for this class is at 0x411d3c. Its seven slots have the order of
 // c_physlib_stream_writer.
@@ -71,7 +70,7 @@ struct s_physlib_debug_text_buffer
 };
 
 // Sends text to the debugger and standard output and returns the full byte count.
-// The output calls need a terminating zero. The writer copies only blocks that lack one.
+// If the last byte is nonzero, the writer makes a copy and appends a zero.
 // An embedded zero ends the visible text, but the writer still reports the full byte count.
 // @retail 0x2d7c00
 int c_physlib_debug_writer::write(void const *bytes, int count)

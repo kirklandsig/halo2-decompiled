@@ -34,7 +34,6 @@ public:
 // Construct the collision shapes for one BSP. The original calls this function out of line.
 __declspec(noinline) void collision_bsp_construct_shapes(long shape_storage, void *collision_tree);
 
-// The three shapes fit their places in the tag's storage.
 CHECK_LAYOUT(sizeof(c_bsp_surface_collection) <= sizeof(((s_bsp_shape_storage *)0)->surfaces));
 CHECK_LAYOUT(sizeof(c_collision_bsp_tree_wrapper) == sizeof(((s_bsp_shape_storage *)0)->wrapper));
 CHECK_LAYOUT(sizeof(c_bsp_shape_tree) == sizeof(((s_bsp_shape_storage *)0)->tree));

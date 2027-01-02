@@ -195,9 +195,9 @@ void c_physlib_shape_list_agent::physlib_shape_list_agent_penetrations(s_physlib
 
 // Checks each child against the current collision filter and updates its agent.
 // The argument other points to the partner body's shape pointer.
-// Newly accepted children get an agent chosen by the two shape types.
-// Newly rejected children release their agents and take the shared empty agent.
-// Children that remain accepted update their agents in place.
+// For accepted children, update active agents in place and call the factory
+// for slots holding the shared empty agent. Rejected children release any
+// active agent and take the shared empty agent.
 // @retail 0x2edbd0
 void c_physlib_shape_list_agent::physlib_shape_list_agent_update_filter(s_physlib_shape_list_body const *list_body, s_physlib_shape_list_dispatch_shape **other, s_physlib_shape_list_query_input const *context)
 {

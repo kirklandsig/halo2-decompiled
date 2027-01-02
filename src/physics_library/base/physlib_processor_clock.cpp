@@ -33,8 +33,8 @@ enum
 unsigned __int64 g_physlib_clock_ticks_per_second;
 
 // Returns the cached processor tick rate or measures it on first use.
-// Time the same loop with both counters ten times. Convert the smallest ratio of processor ticks
-// to performance counter ticks into ticks per second and cache it.
+// Cap the lowest ratio of processor ticks to performance counter ticks in ten trials
+// at 1,000,000. Convert it to ticks per second and cache it.
 // @retail 0x2da0f0
 unsigned __int64 c_physlib_processor_clock::physlib_clock_get_ticks_per_second()
 {

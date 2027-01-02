@@ -227,7 +227,6 @@ public:
 	virtual bool compare_states(long first, long second, long unused) { return true; }
 	virtual bool always_succeeds(long first, long second, long unused) { return true; }
 
-	/* Copy the group number into the creation data. */
 	virtual void capture_creation_data(s_entity_slot *entity, long data_size, short *group_index);
 
 	/* Set the initial mask to zero for an intact group and always return true. */

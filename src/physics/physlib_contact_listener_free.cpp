@@ -3,8 +3,7 @@
 #include "physics_allocator.h"
 #include "physlib_contact_listener_free.h"
 
-// The speed limiter's operator delete in the original. It returns the block to the allocator with the
-// recorded size and the listener's usage tag. The compiler also calls it if construction fails.
+// Returns the block with the same size and tag as the speed limiter's operator delete.
 // @retail 0x2da9d0
 void __cdecl physlib_contact_listener_free_block(s_physlib_block_header *object)
 {

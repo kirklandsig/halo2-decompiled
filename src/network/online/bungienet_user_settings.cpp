@@ -34,8 +34,8 @@ static inline s_player_slot_view *access_level_slot_get(long controller_index)
 }
 
 // Restores the default access level after failure and returns true to tell the request code to accept
-// the default and skip the usual retry. Sends a session record only if the level changes. The record gives the
-// network session the details of the player slot, with the access level among them.
+// the default and skip the usual retry. If the level changes and the slot has a session user,
+// updates that user's session record with the new level.
 // @retail 0x8c5b0
 bool __stdcall bungienet_user_access_level_reset(s_pending_request *request)
 {
@@ -78,7 +78,7 @@ static inline long bungienet_user_access_level(short result)
 }
 
 /* Applies the access level to the controller and returns true to accept the request result.
-   A failed download gives the default level. Sends a session record only if the level changes. */
+   A failed download gives the default level. Updates the session user, if any, on a change. */
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_access_level_apply(s_pending_request *request)
 {

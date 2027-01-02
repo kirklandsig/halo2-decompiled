@@ -145,8 +145,8 @@ enum
 	_text_report_buttons = 0x6000765
 };
 
-/* What the buttons do, for a party member other than the leader during the report and for everybody else,
-   with and without prompts for online actions. */
+/* Button prompts for the party leader's machine and the others, with and without online actions.
+   Lobby reviews use the leader's prompts. */
 enum e_report_prompt
 {
 	_report_prompt_member_with_actions,
@@ -184,7 +184,7 @@ enum
 /* 1 / k_report_fade_time */
 #define k_report_fade_rate 0.0005f
 
-/* the gray in which the name of a player who has left is written */
+/* the gray for a player absent from the active session */
 #define k_absent_player_gray 0.3f
 
 /* c_postgame_statistics_list::row_kind */
@@ -198,8 +198,8 @@ enum
 #define k_team_text_saturation 0.20833333f
 #define k_team_text_brightness 0.7916667f
 
-/* Counts the rows in use in g_postgame_players and g_postgame_teams. Outside a game, joining a player
-   outside the current session sets both counts to 0. */
+/* Outside the in-game state, online_friend_join_game clears both row counts
+   before joining a friend outside the active session. */
 long g_postgame_player_count;
 long g_postgame_team_count;
 
@@ -692,7 +692,6 @@ void postgame_statistics_build_rows()
 		s_event_name_buffer name;
 		word team_score_or_player_standing[k_report_text_capacity];
 		word team_standing_or_player_score[k_report_text_capacity];
-		/* the rows of the teams */
 		if (teams)
 		{
 			for (long i = 0; i < team_count; i++)
@@ -848,8 +847,8 @@ void postgame_statistics_build_rows()
 	}
 }
 
-/* Shows the player's name, emblem, level and team color. The name is gray if the player is absent
-   from the current live session. The original checks whether the player is local and ignores the result. */
+/* Shows the player's name, emblem, level and colors. The name is gray outside the active session.
+   For party members present it checks whether the player is local and ignores the result. */
 // @retail 0x233f0f
 void c_postgame_statistics_list::show_row(long row, c_ui_widget *item)
 {
@@ -974,16 +973,15 @@ bool c_postgame_statistics_list::focus_is_on_item(c_ui_widget *item)
 	return result;
 }
 
-/* Makes the list with a row for each team. The rows cannot be selected. */
+/* Team rows can take focus but show no highlight or player actions. */
 // @retail 0x234169
 c_postgame_team_standings_list::c_postgame_team_standings_list(word user_flags) :
 	c_postgame_statistics_list(true, g_postgame_team_count, _postgame_row_team, user_flags)
 {
 }
 
-/* Makes the list with a row for each player. The rows cannot be selected in the campaign, in an offline lobby
-   and when the lobby opened the screen. The same goes for the other lists of players, except the one of kills
-   between players. */
+/* The scores, combat, medals and accuracy lists hide the focus highlight and ignore selections
+   in the campaign, in an offline lobby and during a lobby review. */
 // @retail 0x2342ac
 c_postgame_player_scores_list::c_postgame_player_scores_list(bool selection_disabled, word user_flags) :
 	c_postgame_statistics_list(selection_disabled || session_lobby_is_campaign() || session_lobby_is_offline(),
@@ -999,8 +997,7 @@ c_postgame_combat_totals_list::c_postgame_combat_totals_list(bool selection_disa
 {
 }
 
-/* Makes the list of kills between players. A player can always be selected here, because the selection chooses
-   whose kills the list shows. */
+/* The focused player determines whose kills the list shows, even during a lobby review. */
 // @retail 0x23469d
 c_postgame_versus_list::c_postgame_versus_list(bool is_lobby_review, word user_flags) :
 	c_postgame_statistics_list(false, g_postgame_player_count, _postgame_row_player, user_flags),
@@ -1024,9 +1021,9 @@ c_postgame_accuracy_list::c_postgame_accuracy_list(bool selection_disabled, word
 {
 }
 
-/* Opens the online actions for the chosen player. It does nothing when the user is a guest or the console is
-   not logged on, in the campaign and in an offline lobby, and for the user's own row and the row of a guest.
-   datum_index points at the datum index of the chosen entry in the list's pool or at NONE for an empty row. */
+/* Opens actions or, for a pending game invitation, messages. Requires login and a nonzero target ID.
+   Skips disabled selections, guests, the user's account, campaign and offline lobbies.
+   datum_index points at the chosen entry's datum index or at NONE for an empty row. */
 // @retail 0x23403c
 void c_postgame_statistics_list::handle_item(s_widget_event_header **controller, long *datum_index)
 {
@@ -1070,7 +1067,7 @@ void c_postgame_statistics_list::handle_item(s_widget_event_header **controller,
 	}
 }
 
-/* Opens the online actions for the chosen player, except when the lobby opened the screen. */
+/* Passes the choice to the player row handler except during a lobby review. */
 // @retail 0x2346c8
 void c_postgame_versus_list::handle_item(s_widget_event_header **controller, long *datum_index)
 {
@@ -1458,7 +1455,6 @@ c_postgame_player_scores_tab::c_postgame_player_scores_tab(
 {
 }
 
-// Creates the tab for combat totals.
 // @retail 0x233a41
 c_postgame_combat_totals_tab::c_postgame_combat_totals_tab(
 	long screen_id, long channel, long window_slot, word user_flags) :
@@ -1621,7 +1617,6 @@ c_ui_screen *__stdcall postgame_last_game_statistics_screen_load(s_screen_parame
 	return screen;
 }
 
-// Returns the loader for the end-of-game report.
 // @retail 0x232d4e
 screen_load_proc c_postgame_statistics_screen::get_load_proc()
 {
@@ -1649,8 +1644,8 @@ void c_postgame_statistics_screen::before_load()
 	tab->before_load();
 }
 
-/* Builds the tabs with their lists. The team standings show first, or the player scores in a game without
-   teams, where the first tab is hidden. */
+/* Shows the team standings first if there are team rows.
+   Otherwise it hides that tab and shows the player scores. */
 // @retail 0x233423
 void c_postgame_statistics_screen::load(void *parameters)
 {
@@ -1679,7 +1674,7 @@ void c_postgame_statistics_screen::load(void *parameters)
 	tab_bar.add_child(&accuracy_tab);
 	build(&layout);
 	c_ui_widget::initialize();
-	// All six tabs get headings before any list gets focus.
+	// Lists can take focus as the tabs initialize.
 	tab = &team_standings_tab;
 	tab->load(0);
 	tab = &player_scores_tab;
@@ -1712,7 +1707,7 @@ void c_postgame_statistics_screen::load(void *parameters)
 	}
 	else
 	{
-		// The report closes if the first tab never attached.
+		// add_child already set the tab's parent.
 		start_animation(_widget_animation_close);
 	}
 }
@@ -1794,8 +1789,8 @@ bool __stdcall postgame_on_leave_confirmed(long controller_index)
 }
 
 /* Handles B and Back and returns true for either button. Other buttons return false.
-   In a lobby review, either button closes the screen. After a match, the party leader requests
-   a return to the lobby. Other players get a choice of whether to leave the party and match. */
+   In a lobby review, either button closes the screen. After a match, the leader's machine requests
+   a return to the lobby. Other machines ask whether to leave the party and match. */
 // @retail 0x233792
 bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 {
@@ -1838,7 +1833,7 @@ bool c_postgame_statistics_screen::on_event(s_widget_event *event)
 }
 
 /* Draws a black overlay over the widgets and fades it out after k_report_black_time.
-   The overlay appears only when the game opens the screen. */
+   Lobby reviews skip the overlay. */
 // @retail 0x23370e
 void c_postgame_statistics_screen::after_render(void *window)
 {

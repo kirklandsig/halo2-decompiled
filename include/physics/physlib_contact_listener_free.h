@@ -1,4 +1,4 @@
-/* Returning the contact speed limiter's block to the physics allocator if construction fails. */
+/* Returning the contact speed limiter's block to the physics allocator. */
 
 #ifndef PHYSLIB_CONTACT_LISTENER_FREE_H
 #define PHYSLIB_CONTACT_LISTENER_FREE_H

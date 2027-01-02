@@ -303,7 +303,7 @@ void pending_messages_start_transfers(void)
 					s_pending_request *request = message->request;
 					const s_online_file_definition *definition = request->definition;
 					long controller = request->controller_index;
-					// The storage service reads the owner ID and flags together as an XUID.
+					// Only the 64-bit ID in this XUID goes into the server path.
 					XUID owner = *(const XUID *)&request->owner;
 					long owner_kind = definition->owner_kind;
 					const wchar_t *file_name = definition->file_name;
@@ -346,7 +346,7 @@ void pending_messages_start_transfers(void)
 					}
 					else
 					{
-						// The message keeps the specific error when the service supplies one.
+						// The message keeps the storage error group.
 						long result;
 						switch (status)
 						{

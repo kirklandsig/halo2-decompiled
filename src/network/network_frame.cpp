@@ -68,8 +68,8 @@ c_network_game_session *g_network_game_sessions;         // an array of three, b
 
 // Updates the party, joining and match sessions and the channel observer, then sends pending
 // messages on the connections and through the gateway.
-// All of them use the same timestamp. The distributed host flushes changed entities before the connections
-// send their packets.
+// Network time is fixed, but clock requests use live ticks. The active distributed host flushes
+// entity changes before sending.
 // @retail 0x8dfc0
 void network_send_frame_updates(void)
 {

@@ -6,8 +6,8 @@
 //   physlib_component_memory_usage_get counts its bytes for a report in physlib_world.cpp.
 // - Properties: the physlib_entity_ functions store on a body the index of its component, its own index there and
 //   the address of the velocity that a moving surface gives it.
-// - Moving and pushing a component's bodies: the physlib_component_rigid_body_ functions. Each tick
-//   physlib_component_step_velocities limits the speeds and applies gravity.
+// - Moving and pushing a component's bodies: the physlib_component_rigid_body_ functions.
+//   physlib_component_step_velocities limits the speeds and can apply gravity.
 // - Rebuilding: physlib_component_body_states_get and _set keep the bodies' motion across a rebuild.
 //   physlib_component_refresh_phantom_bodies rebuilds when the phantom state calls for switching
 //   replacement bodies in or out. A phantom is a volume that tracks other bodies and can push them.
@@ -114,7 +114,7 @@ enum
 	k_maximum_component_contacts = 28,
 	k_conveyor_material_limit = 3, // Moving materials that can carry one body at a time
 
-	// String IDs of the settings that physlib_component_query_phantom_activity returns
+	// String IDs for the settings read by physlib_component_query_phantom_activity
 	_phantom_function_active = 0xa000693,
 	_phantom_function_speed_ratio = 0xd000691,
 	_phantom_function_activity = 0xd000692
@@ -385,7 +385,6 @@ inline bool physlib_entity_property_exists(c_physlib_entity_view const *entity, 
 	return false;
 }
 
-// Allocates the pool of physics components.
 // @retail 0x1cec30
 void physlib_components_initialize(void)
 {
@@ -716,7 +715,6 @@ void physlib_component_build_for_object(long component_index)
 	}
 }
 
-// Sets the three components of a game vector.
 static inline void make_vector3f(vector3f *vector, real i, real j, real k)
 {
 	vector->i = i;
@@ -1383,7 +1381,7 @@ public:
 };
 
 // Starts the component's record of a body: at the origin, with zero velocities and no moving surface.
-// Copies the indices of the model bodies that it stands for. A character's body stands for none and
+// Copies the indices of the model bodies it stands for. A character built without a physics model
 // has the single index 0xff, which reads as -1. Setting records_impacts lets contacts create impacts.
 // @retail 0x1d86d0
 c_component_body_state::c_component_body_state(c_physlib_entity_view *body, byte const *model_body_indices, long model_body_count, bool records_impacts)
@@ -1746,7 +1744,7 @@ PRIVATE inline transform4x3f *component_node_matrices(long object_index)
 // Fills in the model nodes at and below node_index that no body has posed, once the body poses are known.
 // A node in restore but not in updated gets its default pose relative to its parent and joins updated.
 // The root of the model stays as it is. Nodes in neither set are left alone.
-// If orientations is supplied, each node in updated also gets its pose relative to its parent there.
+// If supplied, orientations gets the relative pose of each updated node with a parent.
 // The caller must provide space through the highest updated node index. orientation_count goes unchecked.
 // @retail 0x1d3d20 standard
 void s_physlib_component::physlib_component_rebuild_node_subtree(long node_index, dword *updated, dword const *restore,
@@ -2223,8 +2221,8 @@ void __stdcall physlib_body_update_surface_velocity(s_physlib_component_rigid_bo
 
 	// Without support, the body's property supplies the velocity unless the component ignores it.
 	// The solver reads that property if this is body A of a contact with a surface velocity bias.
-	// With support the property is cleared. physlib_component_update_contact then pushes the body, at contacts
-	// that already existed, unless the component ignores surface velocity or the target speed is close to zero.
+	// With support the property is cleared. physlib_component_update_contact can push the body at existing
+	// contacts with moving surfaces unless surface velocity is ignored or the target speed is close to zero.
 	if (supporting_contact_count == 0)
 	{
 		body->surface_velocity_mode = _surface_velocity_direct;
@@ -2359,8 +2357,8 @@ long __stdcall physlib_component_contact_add(s_physlib_component *component, sho
 
 // Returns the index of the component's last rigid body with a nonempty model body list, or NONE.
 // A character body's single entry of -1 counts too.
-// node_index has no influence on that. Two searches for the node's model body come first, but nothing uses
-// what they find. On the console the first one keeps reading the parent of the original node and can loop
+// node_index has no influence on that. A miss leads to a search for a body without a node.
+// On the console the first search keeps reading the parent of the original node and can loop
 // forever if that parent exists and neither node has a model body.
 // @retail 0x1cfe70
 long physlib_component_last_mapped_body(s_physlib_component *component, long node_index)
@@ -2794,7 +2792,7 @@ struct s_physlib_collision_damage_flags
 // The stored impulse is its magnitude divided by the body's mass or 1, whichever is greater.
 // A nonfinite impulse counts as zero.
 // The record calls the component's own body A. If the physics library lists that body second, the normal is reversed.
-// If first, the contact's friction and restitution go to the solver.
+// If first, it sets restitution and can override friction.
 // A strong impulse, a breakable surface or a recent impact anywhere on the component asks for a check of
 // collision damage. A contact with a moving surface can also push a supported body.
 // @retail 0x1cf520

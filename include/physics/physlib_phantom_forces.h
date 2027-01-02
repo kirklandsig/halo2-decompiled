@@ -13,10 +13,10 @@ struct s_physlib_component;
    A rule can push a body along the line to a marker, along the shortest line to its forward axis or along
    that axis. These are the point, radial and forward responses. Alignment turns the body toward a marker's
    orientation.
-   Each response measures incoming speed along its direction or around its turn axis as a fraction of its
-   speed limit. Point and radial responses count toward activity and speed ratio only at or beyond the
-   target distance. Activity rises when any response counts. The highest fraction, capped at one, sets the
-   component's target speed ratio. Otherwise both levels decay, as they do when forces are disabled. */
+   Each response measures incoming speed along its direction or around its axis as a fraction of its limit.
+   A limit of magnitude 0.001 or less gives zero. Point and radial responses count only at or beyond
+   the target distance. Activity rises when any response counts. The largest absolute fraction, capped
+   at one, sets the target speed ratio. Otherwise both levels decay, as when forces are disabled. */
 void __stdcall physlib_component_apply_phantom_forces(s_physlib_component *component, float force_scale);
 
 /* machine_query_function_value uses this view of s_physlib_component to read whether

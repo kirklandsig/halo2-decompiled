@@ -17,8 +17,8 @@ struct s_font_cache_flags
 struct s_font_character_header;
 struct s_font_prediction_argument;
 
-/* Advances predicted character reads once per frame without waiting for them. Drops a prediction
-   when its header and pixels are ready. Characters used this frame or last are safe from eviction. */
+/* Retries predictions each frame until header and pixels are ready. It can wait for the font header.
+   Characters used this frame or last are safe from eviction. */
 void __fastcall font_cache_update(void);
 
 /* Returns the cache index once the header is ready. create allows a missing entry to be added.

@@ -59,8 +59,8 @@ enum e_simulation_view_failure
 };
 
 /* The role of this machine in the world (c_simulation_world_state::role). Synchronous and distributed are the two
-   kinds of network game (see the view types). simulation_world_initialize derives the role from the simulation mode,
-   whose numbers are different. */
+   kinds of network game (see the view types). simulation_world_initialize swaps the host and client numbers
+   of each network mode to get the role. */
 enum
 {
 	_world_unused = 0,
@@ -488,7 +488,7 @@ public:
 	s_simulation_world_actor actors[k_tick_actor_capacity];
 	byte is_join_state_prepared;
 	byte unknown11fd[3];
-	long buffer_size;  /* Compressed bytes received, or NONE outside a transfer. */
+	long buffer_size;  /* Synchronous join bytes received, or NONE when idle. */
 	byte *buffer;  /* Compressed game state borrowed from the texture cache. */
 	long last_send_failure_time;  /* Network time in milliseconds of the last failed send attempt, or NONE. */
 	long first_queued_update;  /* Next tick to take from the queue. */

@@ -1,6 +1,6 @@
-/* A tree agent checks each overlapping child against the collision filter. The collection supplies the
-   child shape by key, and the dispatcher selects an agent for the pair of shape types when the filter
-   accepts a new child. */
+/* A tree agent filters new child keys and rechecks stored keys when the filter changes.
+   The collection supplies the child shape by key. For each new key that passes,
+   the dispatcher selects an agent by the two shape types. */
 
 #ifndef PHYSLIB_TREE_AGENT_FILTER_H
 #define PHYSLIB_TREE_AGENT_FILTER_H

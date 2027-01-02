@@ -1,5 +1,5 @@
-// Detaches physics components from game objects and updates the count of attached objects.
-// This happens before a save or a load and before the physics world goes away.
+// Detaches components and clears the count flags, even on objects without components.
+// Save and load can skip this step. World shutdown calls it too.
 // Begin with physlib_objects_detach_all at the end of the file.
 #include "physlib_floating_point.h"
 #include "physlib_world_step.h"
@@ -52,7 +52,7 @@ PRIVATE __forceinline void physlib_component_destroy_and_uncount(long component_
 	physlib_object_uncount(owner_index);
 }
 
-// Tries to detach all physics components before a save or a load and before the physics world goes away.
+// Tries to detach all components at shutdown or when a save or load includes objects.
 // Teardown drains queued references, discards pending merges and makes up to three passes over the
 // objects while components remain. Components can remain after a pass because physlib_memory_relieve_pressure
 // can restart the simulation, which attaches the objects again.

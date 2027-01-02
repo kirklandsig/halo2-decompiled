@@ -1,7 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 /* The joining screen shows the connection stage while the network simulation waits to start.
-   In multiplayer, all named sound classes fade out as the screen opens and back in
-   when it closes. Each fade takes one second. */
+   In multiplayer, all named sound classes fade out at construction and back in
+   at destruction. Each fade takes one second. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -50,7 +50,6 @@ public:
 	virtual screen_load_proc get_load_proc();
 };
 
-// Returns the procedure that opens this screen.
 // @retail 0x2521f2
 screen_load_proc c_session_joining_screen::get_load_proc()
 {
@@ -84,7 +83,7 @@ c_session_joining_screen::c_session_joining_screen(long channel, long window_slo
 	}
 }
 
-// Closes the joining screen and, in multiplayer, starts to fade the sound classes back in.
+// In multiplayer, starts fading the sound classes back in when the screen is destroyed.
 // @retail 0x25229e
 c_session_joining_screen::~c_session_joining_screen()
 {

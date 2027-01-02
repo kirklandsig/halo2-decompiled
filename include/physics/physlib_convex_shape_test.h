@@ -1,4 +1,4 @@
-/* The game checks the shape kind before sweeping a child directly or looking up its contact material. */
+/* The game checks the shape kind before sweeping a child directly or testing for BSP exclusion. */
 
 #ifndef PHYSLIB_CONVEX_SHAPE_TEST_H
 #define PHYSLIB_CONVEX_SHAPE_TEST_H

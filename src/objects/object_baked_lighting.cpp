@@ -107,7 +107,6 @@ void word_flag_set(word *flags, long bit, bool value)
    The original never inlines this bit test. */
 __declspec(noinline) bool bit_vector_has_bit(const dword *flags, long bit);
 
-// Tells whether a bit is set in an array of dwords.
 // @retail 0xbfe60
 inline bool bit_vector_has_bit(const dword *flags, long bit)
 {

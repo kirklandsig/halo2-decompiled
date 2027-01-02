@@ -1,7 +1,7 @@
 /* The agent that the physics library keeps for two spheres that may touch. It tests them for overlap, finds the
-   closest point on the second sphere and keeps a contact halfway between the surfaces while the gap
-   stays below the tolerance. physlib_sphere_sphere_agent_create makes one, process_contacts updates its
-   contact in each step. */
+   closest point on the second sphere and keeps an accepted contact halfway between the surfaces while the
+   gap stays below tolerance. physlib_sphere_sphere_agent_create makes one, process_contacts updates
+   its contact. */
 
 #ifndef SPHERE_PAIR_AGENT_H
 #define SPHERE_PAIR_AGENT_H
@@ -21,12 +21,11 @@ struct s_physlib_sphere_contact_shape
 /* The part of s_physlib_query_placement that these tests read. Turning a sphere changes nothing. */
 struct s_physlib_sphere_contact_motion
 {
-	char centers_and_axes[0x50]; // the two world centers and the three rotation columns
+	char centers_and_axes[0x50]; // two centers or bounds, then three rotation columns
 	__m128 position;
 };
 CHECK_OFFSET(s_physlib_sphere_contact_motion, position, offsetof(s_physlib_query_placement, transform.position));
 
-/* One side of the pair. */
 struct s_physlib_sphere_contact_body
 {
 	s_physlib_sphere_contact_shape const *shape;

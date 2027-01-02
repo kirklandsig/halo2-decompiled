@@ -29,13 +29,13 @@ enum e_disc_movie
 	_disc_movie_intro
 };
 
-/* The idle timer requests silence before the attract movie is due. The music player decides
+/* The idle timer can request silence before the movie is due. The music player decides
    when to stop the loop. The delay is the total idle time before the movie, in milliseconds. */
 bool g_attract_mode_music_allowed = true;
 dword g_attract_mode_delay = 75000;
 
-/* Tells whether the movie should start and controls whether menu music is allowed.
-   The main menu or Press Start must have the focus.
+/* Checks whether to start the movie and allow menu music.
+   The shared menu window must have focus on the main menu or Press Start.
    The delay runs from the later of the last input and the last idle timer reset. Map copying
    and open movies block playback. A party session blocks it until this machine starts leaving. */
 // @retail 0x223976

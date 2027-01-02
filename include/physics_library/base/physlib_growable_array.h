@@ -5,7 +5,6 @@
 #define PHYSLIB_GROWABLE_ARRAY_H
 #include "physlib_referenced_objects.h"
 
-/* Aliases for the array constants in physlib_referenced_objects.h. */
 #define k_physlib_growable_capacity_mask k_physlib_array_capacity_mask
 #define k_physlib_growable_unowned_flag k_physlib_array_unowned_flag
 #define k_physlib_growable_array_tag k_physlib_array_block_tag
@@ -46,7 +45,7 @@ void __cdecl physlib_array_double_capacity(void *array, long element_size);
 		} \
 		return data[size++]; \
 	} \
-		/* Append a copy of value. The array grows before the copy, so the source must survive reallocation. */ \
+		/* A full array grows before the copy, so the source must survive reallocation. */ \
 	__forceinline void append_copy(type const &value) \
 	{ \
 		if (size == (capacity_and_flags & k_physlib_array_capacity_mask)) \
@@ -99,8 +98,8 @@ void __cdecl physlib_array_double_capacity(void *array, long element_size);
 		} \
 	}
 
-/* Declares the same kind of struct without append. Elements with 16-byte alignment cannot be passed
-   by value. Use append_copy for these arrays. */
+/* Declares the same kind of struct without append. For elements with 16-byte alignment,
+   append_copy takes a reference. */
 #define PHYSLIB_GROWABLE_ARRAY_ALIGNED(name, type) \
 	struct name \
 	{ \

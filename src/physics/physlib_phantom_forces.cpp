@@ -83,7 +83,7 @@ PRIVATE __forceinline real physlib_phantom_get_axis_distance(point3f const *axis
 
 // Applies the component's phantom forces to overlapping bodies and updates its activity and speed ratio.
 // On the first enabled tick even sleeping pairs qualify. A zero velocity change can wake the target.
-// While enabled, the component drops pairs with missing objects or components and keeps inactive pairs.
+// While enabled, it drops pairs with missing objects or components or a body index outside [0, size].
 // @retail 0x1d24a0
 void __stdcall physlib_component_apply_phantom_forces(s_physlib_component *component, float force_scale)
 {
@@ -166,7 +166,7 @@ void __stdcall physlib_component_apply_phantom_forces(s_physlib_component *compo
 					// The speed ratio is the absolute value of the quotient of that velocity and the speed limit.
 					// A limit with magnitude at most 0.001 gives a zero ratio.
 					// peak_ratio keeps the largest qualifying ratio.
-					// The point response acts along the line from the center of mass to the marker.
+					// The point response uses the direction to the marker, or up below 0.0001.
 					if (rule->point_acceleration != 0.0f && rule->point_speed_limit != 0.0f)
 					{
 						vector3f marker_offset;
@@ -340,7 +340,7 @@ void __stdcall physlib_component_apply_phantom_forces(s_physlib_component *compo
 	}
 
 	// The largest qualifying fraction sets the component's target speed ratio.
-	// Each level ranges from 0 to 255. Its step is the number of ticks in half a second.
+	// Both levels run from 0 to 255. The step is half the tick rate, rounded.
 	long activity_step = real_round_to_integer((real)g_game_time_globals->ticks_per_second * 0.5f);
 	long ratio_step = real_round_to_integer((real)g_game_time_globals->ticks_per_second * 0.5f);
 	long activity = component->phantom_activity;

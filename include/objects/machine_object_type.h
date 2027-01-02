@@ -14,7 +14,7 @@
 #define k_machine_never_closes_flag 2
 /* While a one-sided door is closed, units in front of it do not trigger automatic opening. Its front is the side
    that its one-sided marker faces, or without that marker the side that the door itself faces.
-   The second flag applies this only to units that a player controls. */
+   The second flag alone affects only player-controlled units. */
 #define k_machine_one_sided_flag 4
 #define k_machine_one_sided_for_player_flag 8
 // Keeps the machine from showing as locked to effects and sounds.
@@ -27,8 +27,8 @@ struct s_machine_type_definition;
 
 extern s_machine_type_definition g_object_type_machine;
 
-/* Moves the machine's keyframed bodies, those that its animation drives instead of forces. Each follows the
-   node of its first model body, or the root transform if that node is NONE.
+/* Moves keyframed bodies with at least one model body. Each follows the node of its first model body,
+   or the root transform if that node is NONE.
    Snapping clears velocity and sets the pose immediately. Otherwise the body moves into place in one tick.
    Does nothing without a physics component or bound transforms. */
 void __fastcall machine_keyframe_rigid_bodies(long machine_index, bool snap_immediately);

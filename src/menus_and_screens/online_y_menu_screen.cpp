@@ -98,9 +98,9 @@ struct s_player_profile;
 struct s_player_properties;
 struct s_player_clan_roster_entry;
 
-/* Shows the user's display name with the rank in the clan (on the clan members tab) or the clan's name, and two
-   icons: whether the user appears online, and how the user hears voices. Unless voices come through the
-   speakers, the second one shows only while the user can talk. */
+/* Shows the user's name, adding the clan name if present or the rank on the clan tab.
+   The online icon hides if the user chooses to appear offline. Unless voices come through the
+   speakers, the voice icon shows only while the user can talk. */
 // @retail 0x2314ce
 void c_y_menu_tab_screen::update_tree()
 {
@@ -349,7 +349,7 @@ bool c_y_menu_recent_players_screen::on_event(s_widget_event *event)
 	return c_ui_screen::on_event(event);
 }
 
-// Queues the Y menu in the requested window and returns it, or NULL if allocation fails.
+// Returns the Y menu or NULL on allocation failure. Rejected menus are freed.
 // @retail 0x231995
 c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 {
@@ -381,7 +381,6 @@ c_online_y_menu_screen::c_online_y_menu_screen(long channel, long window_slot, w
 	voice_initialize_menu_pool();
 }
 
-// Releases the menu voice pool.
 // @retail 0x231a7b
 c_online_y_menu_screen::~c_online_y_menu_screen()
 {
@@ -390,7 +389,6 @@ c_online_y_menu_screen::~c_online_y_menu_screen()
 
 // @retail 0x231a5d deleting c_online_y_menu_screen
 
-// Returns the function that opens the Y menu.
 // @retail 0x2312bc
 screen_load_proc c_online_y_menu_screen::get_load_proc()
 {
@@ -406,7 +404,7 @@ void c_online_y_menu_screen::dispose()
 	friends_list_reset(true);
 }
 
-// Prepares all three tabs before the menu builds its layout.
+// All three tabs inherit an empty before_load method.
 // @retail 0x231ac4
 void c_online_y_menu_screen::before_load()
 {
@@ -420,7 +418,7 @@ void c_online_y_menu_screen::before_load()
 	tab->before_load();
 }
 
-/* Deletes the plain messages from players on neither the friends list nor the clan members list. */
+/* Requests deletion of plain messages from senders on neither the friends nor the clan list. */
 // @retail 0x231ca0
 void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, long count,
 	c_online_y_menu_screen *screen)

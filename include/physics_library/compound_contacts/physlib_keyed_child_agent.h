@@ -6,8 +6,8 @@
 
 class c_physlib_list_child_agent;
 
-/* A collection agent pairs the shape key of each child that passed the filter with the agent that tests
-   this child against the other body. */
+/* Each entry pairs a child key with its agent.
+   Construction skips null agents, but a filter update can store a null pointer. */
 struct s_physlib_keyed_child_agent
 {
 	long key;

@@ -176,7 +176,6 @@ long c_match_listing::get_update_interval()
 	return g_network_configuration.match_listing_update_time;
 }
 
-// Gets the bandwidth for probe replies of a match session.
 // @retail 0x73470
 long c_match_listing::get_probe_bandwidth()
 {
@@ -205,8 +204,8 @@ void session_listing_unregister(c_session_listing *listing)
 }
 
 #pragma inline_depth(0)
-// Starts listing the session online with its present properties, not more often than allowed. Each attempt first
-// closes the old tasks and unregisters the old key. While the service still knows the last listing, nothing starts.
+// Starts listing the session online with its present properties, not more often than allowed. Closes creation
+// and update tasks and unregisters an active listing. An old remote listing blocks creation.
 // @retail 0x72e40
 void session_listing_create(c_session_listing *listing)
 {
@@ -602,8 +601,7 @@ void online_round_end(long reason)
 	}
 }
 
-// Makes a new round ID of eight random bytes in created_id and returns true. The console makes it itself and asks no
-// server, but the game wants one only while this machine is connected. Returns false otherwise, or if the call fails.
+// Asks for a 64-bit round ID in created_id while connected. Returns true if the call succeeds.
 // @retail 0x73ae0
 bool online_round_create_id(unsigned __int64 *created_id)
 {
@@ -841,7 +839,7 @@ enum
 	k_statistics_write_properties = 128,   /* a name and three numbers for each record */
 	k_statistics_buffer_size = 2048,       /* bytes: 32 names of 64 bytes each */
 
-	/* milliseconds */
+	/* intervals in milliseconds */
 	k_statistics_read_interval = 2000,
 	k_statistics_slow_read_interval = 5 * 60 * 1000,     /* during a game, or after repeated failures */
 	k_statistics_write_interval = 5 * 60 * 1000,

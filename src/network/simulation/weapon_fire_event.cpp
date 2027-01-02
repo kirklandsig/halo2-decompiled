@@ -28,8 +28,8 @@ void simulation_aim_target_to_object(s_entity_aim_target const *source, s_object
    The weapon must exist here with the same definition and have the event's barrel.
    The first entity is the weapon itself or a living unit whose slot selects it.
    Only the unit path applies the sender's aim and lock target.
-   The second entity is the object the projectile hits on its first move, or NONE.
-   The aim point is the projectile's position after that move, relative to the struck node.
+   The second entity is the last target saved from a projectile's first move, or NONE.
+   The aim point is the projectile's position then, relative to the struck node.
    Once resolved, it stays valid while all pending barrels fire. */
 // @retail 0xa2ba0
 bool c_weapon_fire_event::apply(
@@ -73,7 +73,7 @@ bool c_weapon_fire_event::apply(
 					s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(aim_unit_index);
 					s_unit_aim_target aim;
 
-					// The transmitted entity and strengths determine the local aim target.
+					// Replace the target only if it resolves and a strength is positive.
 					aim.target_object_index = NONE;
 					aim.target_marker_index = NONE;
 					aim.aimed_player_index = NONE;

@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // Moves contacts hidden by another contact to the end of the convex welder's array.
 // Each entry is a candidate: one convex part of a shape with the contact found there, if any.
-// The welder checks candidates against nearer contacts and points already in each part's contact
-// manifold, the set of points kept between steps. Hidden candidates stay in the array so the
+// The welder checks candidates against nearer or equally close contacts, then against saved
+// points in the parts' contact manifolds. Hidden candidates stay in the array so the
 // welder can still refresh every part's manifold.
 // physlib_weld_cull_hidden_contacts tests one contact against the remaining candidates.
 #include "physlib_weld_entry.h"

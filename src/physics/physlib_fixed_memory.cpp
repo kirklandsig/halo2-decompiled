@@ -69,8 +69,7 @@ void *c_physlib_fixed_memory::allocate(long size, long memory_class)
 	return allocate_aligned(1, size, memory_class);
 }
 
-/* Releases the block at the given address. All release methods call deallocate_aligned,
-   which needs only the address. */
+/* Both deallocate and release_block use only the address. */
 // @retail 0x22c0c0
 void c_physlib_fixed_memory::deallocate(void *address)
 {
@@ -97,7 +96,7 @@ void c_physlib_fixed_memory::deallocate_aligned(void *address)
 	}
 }
 
-/* Allocates a block on a 16-byte boundary. */
+/* Aligns the block offset to 16 bytes. */
 // @retail 0x22c300
 void *c_physlib_fixed_memory::allocate_block(long size, long memory_class)
 {

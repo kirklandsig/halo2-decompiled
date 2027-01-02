@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// A multisphere penetrates a triangle if any sphere's center lies closer to the triangle than
-// the sum of their radii. The collector receives the pair only once.
+// Report the pair once if any computed distance from a sphere center is less than the sum of the radii.
+// The face test extends slightly past the edges.
 
 #include "physlib_multisphere_triangle.h"
 #include "physlib_agent_queries.h"
@@ -37,7 +37,7 @@ __forceinline void physlib_multisphere_overlap_place_points(__m128 *out, c_query
 }
 
 // Reports the pair once if any sphere penetrates the triangle.
-// The overlap test uses the agent's cached terms and excludes exact tangency.
+// The test uses cached terms and rejects equality with the sum of the radii.
 // @retail 0x2f8330
 void c_physlib_multisphere_triangle_agent::get_penetrations(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
 {

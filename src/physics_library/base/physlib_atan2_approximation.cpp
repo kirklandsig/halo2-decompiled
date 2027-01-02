@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// A fast arctangent of two arguments, with which the hinge and ragdoll constraints measure their angles.
+// The limited hinge and ragdoll constraints use this arctangent to measure their angles.
 #include "angles.h"
 #include <math.h>
 

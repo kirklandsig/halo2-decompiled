@@ -117,7 +117,7 @@ static bool network_session_list_initialize(s_network_session_list *session_list
    Startup marks the subsystems running even if the packet link fails to open: network_link_initialize returns
    true all the same and notes the result only in the link's m_open. If the recent players cache fails to load,
    startup resets it and continues. Every initialization check that guards the rest of startup returns true,
-   so startup always clears startup_pending before it reaches the shutdown check. */
+   so startup_pending is always false at the shutdown check. */
 // @retail 0x8d9f0
 void network_create_subsystems(void)
 {
@@ -154,7 +154,6 @@ void network_create_subsystems(void)
 		g_session_channel_session_list = g_network_session_list;
 		g_session_message_dispatcher->session_list = g_network_session_list;
 
-		/* the sessions, and then all that works with them */
 		if (session_list_ready &&
 			network_session_initialize(g_network_game_sessions + _network_session_slot_party, _network_session_slot_party, g_network_channel_monitor, g_network_session_list,
 				_network_session_kind_party, _session_key_party, g_network_out_of_band_sender) &&
@@ -172,7 +171,6 @@ void network_create_subsystems(void)
 			g_online_search_globals.task_index = NONE;
 			g_online_search_globals.qos_handle = NONE;
 
-			// The session manager takes the gateway and the observer as numbers.
 			if (network_session_manager_initialize((long)g_network_out_of_band_sender,
 				(long)g_network_channel_monitor, g_network_session_list,
 				g_network_game_sessions + _network_session_slot_party, g_network_game_sessions + _network_session_slot_joining,

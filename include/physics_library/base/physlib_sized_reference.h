@@ -7,8 +7,8 @@
 
 #include "physlib_referenced_objects.h"
 
-/* The header matches c_physlib_referenced_object. Services and agents here share a delete
-   operator that returns their block under the reference memory class. */
+/* The header matches c_physlib_referenced_object. The base delete operator uses the reference
+   memory class. Derived classes can supply their own tag. */
 class c_sized_reference_base
 {
 public:

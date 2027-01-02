@@ -78,7 +78,7 @@ struct s_physlib_solver_contact_point
 struct s_physlib_contact_property
 {
 	float impulse;
-	float bias; // Initial bounce distance in world units over one solver substep
+	float bias; // 1.3 times the substep's bounce distance, then residual error
 	float friction;
 	float restitution;
 	float unknown_10;
@@ -101,7 +101,7 @@ struct s_physlib_contact_solver_data
 	float tangent_bias_b;
 	float spin_impulse;
 	float angular_bias;
-	float radius; // Mean distance from the contact center
+	float radius; // Cached mean distance from center
 	float tangent_a[k_physlib_contact_vector_lanes];
 	float tangent_b[k_physlib_contact_vector_lanes];
 };

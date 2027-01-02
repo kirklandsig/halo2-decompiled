@@ -15,7 +15,7 @@
 
 enum
 {
-	// Only the combinations required for each rank are known.
+	// The leader rank needs these bits and the invite bit.
 	k_clan_leader_privilege_1 = 1,
 	k_clan_leader_privilege_2 = 2,
 	k_clan_change_members_privilege_1 = 4,
@@ -289,7 +289,6 @@ long online_team_members_enumerate(long controller_index, XUID const *team)
 
 		if (task)
 		{
-			// The game always passes 1 as the third argument. What it asks the service for is unknown.
 			if (SUCCEEDED(XOnlineTeamMembersEnumerate(controller_index, *team, 1, NULL,
 				(XONLINETASK_HANDLE *)&task->handle)))
 			{

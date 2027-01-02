@@ -1,6 +1,5 @@
 // @flags /O2 /GL- /GX
-// Physics startup supplies the allocator, streams and error handler that registered services use.
-// physlib_start_up at the end does it all.
+// Startup installs the allocator, streams and error handler before creating registered services.
 #include "physlib_stream_services.h"
 #include "physlib_default_error_handler.h"
 #include "physlib_buffered_reader.h"

@@ -103,7 +103,6 @@ public:
 	c_physlib_shape_list(s_vehicle_sphere_set_child *list, long count);
 
 	virtual void *get_type_descriptor();
-	/* Returns the list shape kind, which distinguishes a list from the other collections. */
 	virtual long shape_kind() const { return _physlib_shape_type_list; }
 
 	/* Writes one box around the transformed boxes of all children, each grown by tolerance.
@@ -124,7 +123,6 @@ public:
 	/* Returns the child shape at an index, like make_shape but without storage. */
 	virtual void const *physlib_shape_list_get_child(long index) const;
 
-	/* Does nothing. Nothing in the game shows what its argument is. */
 	virtual void unused_callback(long unused) {}
 
 	/* Returns the next child index, or NONE after the last child. */

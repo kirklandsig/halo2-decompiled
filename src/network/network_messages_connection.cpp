@@ -63,7 +63,7 @@ bool __stdcall message_broadcast_search_decode(s_bitstream *stream, long size, s
 }
 
 // Write the host's search reply with the version, search ID and description of its session.
-// search_id echoes the query's session_id. The ID of the game itself is in description.session_id.
+// search_id echoes the query's session_id. description.session_id names the host's session.
 // @retail 0x000ac730
 void __stdcall message_broadcast_reply_encode(s_bitstream *stream, long size, s_network_message_search_reply *message)
 {
@@ -129,7 +129,7 @@ bool __stdcall message_connect_refuse_decode(s_bitstream *stream, long size, s_n
 	return stream_overflowed(stream) ? false : true;
 }
 
-// Write the connection reply by echoing the requester's sequence number first and supplying the responder's second.
+// Write the peer's sequence number first, then the sender's. Either end can send this reply.
 // @retail 0x000ac9e0
 void __stdcall message_connect_establish_encode(s_bitstream *stream, long size, s_network_message_connection_established *message)
 {

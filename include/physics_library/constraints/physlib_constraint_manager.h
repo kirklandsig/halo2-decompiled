@@ -25,7 +25,7 @@ public:
 	/* Returns true when it notifies listeners and then removes the constraint immediately.
 	   A locked world queues the removal and returns false. */
 	c_physlib_boolean physlib_world_remove_constraint(void *constraint);
-	/* Removes the constraints that were queued while the world was locked. */
+	/* Removes queued constraints whose first body still has an island. */
 	void physlib_world_flush_constraint_removals();
 };
 
@@ -60,9 +60,9 @@ public:
 	virtual void remove(unsigned short id);
 
 	/* Copies the new positions and normals into the solver's points by ID on every call.
-	   Also notifies the world and both bodies. It reads both contact delays as unsigned shorts, so the
-	   default of -1 counts as 65535. The smaller delay gives the number of calls to skip between
-	   notifications. A delay of zero notifies on every call. */
+	   At the end of the countdown it reports to the world and both bodies. It reads delays as unsigned
+	   shorts, so the default of -1 counts as 65535. The smaller delay gives the number of calls to
+	   skip between notifications. A delay of zero notifies on every call. */
 	virtual void processed(s_physlib_contact_entity_body const *first,
 		s_physlib_contact_entity_body const *second, void const *, void const *collision_output);
 	virtual void cleanup() { delete this; }

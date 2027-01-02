@@ -206,7 +206,7 @@ void c_replication_entity_channel::mark_entity_changed(long handle, dword change
 	entry->dirty_fields |= changed_fields;
 }
 
-// Tells whether a creation, update or deletion waits to be sent. Always false while the channel cannot send.
+// Tests the pending counts for creations, updates and deletions. Always false while the channel cannot send.
 // @retail 0x98120
 bool c_replication_entity_channel::has_pending_work()
 {

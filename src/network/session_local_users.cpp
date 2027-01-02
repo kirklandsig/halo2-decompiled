@@ -122,7 +122,7 @@ bool network_session_interface_initialize(s_network_session_list *session_list)
 }
 
 // Clears a session's properties update time and all four users' request times and failed addition flags for it.
-// The update calls this after the session resets.
+// Called when user_reset_count changes.
 // @retail 0x63dc0
 void network_session_interface_clear_session_slot(long session_index)
 {
@@ -236,7 +236,7 @@ long network_session_interface_get_privacy(void)
 	return result;
 }
 
-// Returns the party's flag for a leader who is editing the settings, or a null pointer without a live party.
+// Returns a pointer to the flag that tells whether the leader is editing, or NULL without a live party.
 // @retail 0x642d0
 byte *network_session_interface_get_leader_editing_flags(void)
 {
@@ -257,7 +257,7 @@ void network_session_interface_set_local_name(const wchar_t *machine_name, const
 	g_network_session_interface_globals.session_name[k_session_name_length - 1] = 0;
 }
 
-// Frees a local slot. Roster updates then request removal of its player.
+// Frees a local slot. Later updates can request its player's removal.
 // @retail 0x64690
 void network_session_interface_clear_user(long user_index)
 {
@@ -267,7 +267,7 @@ void network_session_interface_clear_user(long user_index)
 struct s_local_user_identifier;
 inline void local_user_identifier_build(s_local_user_identifier *identifier, long index);
 
-// Takes the first free local slot for a user and returns its index. The caller makes sure that there is one.
+// Takes the first free local slot for a user and returns its index. It assumes a free slot.
 // The caller can supply a local or online ID. A null pointer makes the function build a local ID
 // from the machine address and the new slot index.
 // @retail 0x64610
@@ -310,7 +310,7 @@ enum e_local_user_state
 	_local_user_waiting_for_session,
 	_local_user_to_be_added,
 	_local_user_add_failed,          /* the session was full, or the request was refused or could not be made */
-	_local_user_without_controller,  /* the session has the player but no settings yet */
+	_local_user_without_controller,  /* the roster lacks a controller for this player */
 	_local_user_outdated,            /* the controller, requested settings or voice flags differ */
 	_local_user_up_to_date
 };
@@ -880,7 +880,7 @@ bool network_session_get_membership(c_network_game_session *session, long *membe
 }
 
 // Transfers party leadership to a remote player's machine or asks the host to do so.
-// This machine must be the leader. The host and roster stay the same.
+// This machine must lead. The host and players stay the same.
 // Returns true even if the leader has no channel to the host. A remote host can still reject the request.
 // @retail 0x64310
 bool network_session_interface_delegate_leader(long player_index)
@@ -1016,7 +1016,7 @@ bool network_session_interface_set_campaign_difficulty(short difficulty)
 }
 
 // Sets the party's playlist or asks the host to set it. Returns true for the lobby leader, even without a channel.
-// The leader tries to update statistics and local players even if the request fails.
+// The leader tries to update statistics and local players even if nothing is sent.
 // Other machines return false and skip both updates.
 // @retail 0x641a0
 bool network_session_interface_set_hopper(long hopper_index)
@@ -1335,7 +1335,6 @@ static void network_session_interface_update_local_properties(c_network_game_ses
 	}
 }
 
-/* What a player asked for, and what the host has given that player. */
 #define REQUESTED(session, index) ((const s_player_properties *)(session)->players[index].requested_properties)
 #define ASSIGNED(session, index) ((const s_player_properties *)(session)->players[index].assigned_properties)
 
@@ -1372,7 +1371,7 @@ void network_session_interface_update_player_properties(c_network_game_session *
 				assigned_names[name_count++] = ASSIGNED(session, player_index)->name;
 		}
 
-		// Build each assignment from defaults so old settings cannot carry over to a new player.
+		// Start with defaults before copying requested and assigned settings.
 		for (player_index = 0; player_index < MAXIMUM_PLAYERS_PER_SESSION; player_index++)
 		{
 			if (session->player_mask & (1 << player_index))
@@ -1472,13 +1471,12 @@ void network_session_interface_update_player_properties(c_network_game_session *
 /* Brings one session up to date with this machine while the session is live and the machine has not begun to leave.
    It reports this machine's properties and requests changes for the four local users. If this machine is the host,
    it also checks every player's settings when the roster or rules change, unless a host change is underway.
-   After a session reset it first clears the old request times and refusals, even if the session is not live. */
+   If user_reset_count changed, it clears timers and add failures first, even if the session is not live. */
 // @retail 0x65770
 void network_session_interface_update_session(c_network_game_session *session)
 {
 	long session_index = session->owner_index;
 	long reset_count = session->user_reset_count;
-	// A reused session slot must not inherit old request timers or refusals.
 	if (reset_count != g_network_session_interface_globals.session_reset_count[session_index])
 	{
 		network_session_interface_clear_session_slot(session_index);

@@ -17,8 +17,7 @@ enum
 };
 
 // Sends praise or a complaint about the player identified by xuid. The feedback kind selects a service code.
-// A task, a request to Xbox Live that runs in the background, delivers it and closes itself when it finishes,
-// even on failure.
+// The background task closes on the update after it finishes, even on failure.
 // @retail 0x8d3d0
 void online_feedback_send(const XUID *xuid, DWORD controller_index, long feedback_kind)
 {

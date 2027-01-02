@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
-/* The list of the campaign's pause screen: resume, revert to the last checkpoint, restart the level, open the
-   controller settings, and quit. A dialog asks before the level is restarted or the game is quit. */
+/* The campaign pause menu offers resume, revert to the selected checkpoint, restart the level,
+   controller settings and quit. A dialog asks before a restart or quit. */
 
 #include "main_globals.h"
 #include "screen_parameters.h"
@@ -27,8 +27,8 @@ bool __stdcall pause_game_restart_level_confirmed(long controller_index)
 	return true;
 }
 
-// Asks the main loop to restore the last checkpoint and starts closing the pause screen without asking for
-// confirmation.
+// Asks the main loop to restore the selected checkpoint and starts closing the pause screen
+// without confirmation.
 // @retail 0x23216c
 void pause_game_list_choose_revert(c_ui_widget *screen)
 {
@@ -62,8 +62,8 @@ void pause_game_list_choose_settings(c_ui_screen *screen, s_widget_event_header 
 	parameters.load(&parameters);
 }
 
-// Queues the dialog that asks whether to quit the game and starts closing the pause screen. The dialog has
-// another text if several players are active on this console.
+// Queues the quit dialog and starts closing the pause screen. With several signed-in players
+// the dialog ID changes.
 // @retail 0x2321fc
 void pause_game_list_choose_quit(c_ui_widget *screen, s_widget_event_header **controller)
 {

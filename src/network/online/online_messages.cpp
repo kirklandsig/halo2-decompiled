@@ -87,7 +87,7 @@ bool online_messages_find_from(const XUID *sender, DWORD controller_index, long 
 	return found;
 }
 
-// Tells whether the user has received a friend request from the sender.
+// Checks for a friend request still in the inbox from this sender.
 // @retail 0x8e890
 bool online_messages_has_friend_request_from(const XUID *sender, DWORD controller_index)
 {
@@ -109,7 +109,7 @@ bool online_messages_has_friend_request_from(const XUID *sender, DWORD controlle
 	return found;
 }
 
-// Deletes a received message and, if asked to, blocks its sender.
+// Requests deletion and optional sender blocking when connected.
 // @retail 0x8e920
 void online_message_delete(DWORD controller_index, DWORD message_id, bool block_sender)
 {
@@ -398,7 +398,7 @@ static inline void local_clan_clear(void)
 	memset(&g_online_player_data.local_clan.info, 0, sizeof(g_online_player_data.local_clan.info));
 }
 
-/* Stops polling and releases the task so the wait screen closes on its next update.
+/* Stops polling and frees the task. The next update can start closing the screen.
    This is online_task_screen_finish, written out too. */
 static inline void online_task_screen_finish_inline(c_online_task_screen *screen)
 {
@@ -550,7 +550,7 @@ void online_message_block_set_properties(s_online_message_block *block, long con
 	}
 	if (block->voice_size > 0)
 	{
-		// The service reads only the low word for the recording format.
+		// Send only the low word for the recording format.
 		language_or_format = k_voice_mail_format;
 		online_message_block_set_property(block, _message_property_voice_mail, (const void *)block->voice_recording,
 			block->voice_size);
@@ -687,7 +687,7 @@ done:
 	return result;
 }
 
-// Starts sending the message as an invitation to the game session, to one or more users.
+// Tries to send a game invitation with the supplied recipient count, even zero.
 // Returns the service result or E_FAIL without a task. XNKID is the service's session ID.
 // @retail 0x8f7e0
 HRESULT online_message_block_send_game_invite(long controller_index, s_session_id *session_id,
@@ -717,7 +717,7 @@ HRESULT online_message_block_send_game_invite(long controller_index, s_session_i
 	return E_FAIL;
 }
 
-// Starts sending a plain message to one or more users and returns the service result or E_FAIL without a task.
+// Tries to send a plain message even to an empty list. Returns the service result or E_FAIL without a task.
 // Advances the task once before the wait screen opens.
 // @retail 0x8f8b0
 HRESULT online_message_block_send_message(long controller_index, s_online_message_block *block, const XUID *recipients,
@@ -746,9 +746,9 @@ HRESULT online_message_block_send_message(long controller_index, s_online_messag
 	return result;
 }
 
-// Checks the send task for the wait screen. When the task ends, frees the draft and stops polling
-// so the screen closes on its next update. online_task_screen_open stores the draft pointer in
-// the screen's callback_argument bytes. Read the pointer back from those bytes before freeing it.
+// Checks the send task for the wait screen. When the task ends, frees the draft and stops polling.
+// The next update can start closing the screen. online_task_screen_open stores the draft pointer
+// in the screen's callback_argument bytes. Read it back before freeing the draft.
 // A failed send shows an error dialog unless the error maps to _dialog_not_shown_after_send.
 // A clan invitation invalidates the cached clan details even if the send fails.
 // @retail 0x8f960

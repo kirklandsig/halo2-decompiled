@@ -323,7 +323,7 @@ public:
 
 	/* Replaces the collision filter used by queries and simulation steps.
 	   A null filter restores the default that accepts all pairs and rays.
-	   Request a refresh to recheck existing pairs and volume overlaps. */
+	   A refresh rebuilds body pairs and rechecks volume overlaps. */
 	void physlib_world_set_collision_filter(c_physlib_collision_group_filter *filter, s_physlib_world_option refresh);
 
 	/* Create the listener that flags new contacts below the separation threshold for rejection.

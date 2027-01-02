@@ -46,13 +46,13 @@ long physlib_component_impact_find(s_physlib_component *component, s_impact_data
 // Tries to make room for an impact and returns true if both the component list and global pool have room.
 // A specified body must allow impacts. A larger priority value makes an impact easier to drop.
 // A full list drops the last entry in list order whose priority exceeds replacement_priority_threshold.
-// If only the pool is full, only its last entry in priority order can be dropped under the same condition.
+// If only the pool is full, the same test applies to the last slot left from the previous sort.
 // @retail 0x1d5500
 bool physlib_component_impact_make_room(long rigid_body_index, s_physlib_component *component, real replacement_priority_threshold)
 {
 	// Priority starts as the squared distance to the nearest local camera, capped at 25000000.
 	// With no local camera it starts at that limit. The impact update multiplies it by 1.5 for
-	// an impact with sounds or effects. A larger value makes the impact easier to drop.
+	// a loop or effect handle. A larger value makes the impact easier to drop.
 	// The new impact's squared camera distance supplies the replacement threshold. Joint binding
 	// and impacts_assign_component_contacts multiply that squared distance by 1.1.
 	long evict_slot_index = NONE;

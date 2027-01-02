@@ -52,8 +52,8 @@ void __fastcall device_play_effect(long object_index, long tag_index);
 
 /* Returns true if the group accepts a new target after clamping it to [0, 1].
    Returns false for NONE, an unchanged target or a group that has used its one allowed change.
-   Power changes play effects. On the host, position changes mark locally owned devices
-   for synchronization. */
+   Power changes play effects. Distributed hosts flag position changes on locally owned
+   devices for sync. */
 bool __stdcall device_group_request_value(long group_index, real value);
 
 /* Returns true if the position group accepts the target. Wakes the device even on refusal. Ignores NONE. */
@@ -66,7 +66,7 @@ void __fastcall device_switch_power(long device_index, real value);
 /* Puts every group and its devices back to the starting value and lets the group change again. */
 void __fastcall device_groups_reset(void);
 
-/* Walks the object and its descendants, marking each device as moved and waking it with its parents. */
+/* Marks each device in the subtree as moved. Wakes sleeping devices and their parents. */
 void __stdcall device_mark_moved(long object_index);
 
 /* Sets whether the group can change only once, forgets earlier changes and wakes its devices.

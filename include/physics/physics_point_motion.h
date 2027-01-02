@@ -9,7 +9,7 @@
 struct s_location;
 
 /* Advances position and velocity by dt seconds using the point's physics definition and optional
-   force. Radius is in world units. Zero mass skips the force. A zero time step changes nothing
+   force. Radius is in world units. Zero combined mass skips the force. Zero dt changes nothing
    and returns zero.
    Flag 1 uses cell_slot to select a wind source in the level's weather palette and flag 2
    to select water. Without flag 1 the point is always in air and its location selects the wind.

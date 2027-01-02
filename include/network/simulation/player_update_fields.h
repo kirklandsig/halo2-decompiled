@@ -11,7 +11,7 @@ enum
 	k_player_speed_multiplier_field,
 	k_player_marker_activity_field,  /* what the marker over the player's head shows for a moment, such as a hit */
 	k_player_teleporter_warning_field,  /* a warning to a player who blocks a teleporter */
-	k_player_connection_statistics_field,  /* Network delay, packet rates, loss and optional samples. */
+	k_player_connection_statistics_field,  /* Delay, packet rate, receive bandwidth, loss and optional samples. */
 	k_player_lives_field,
 	k_player_betrayer_field,  /* the slot of the teammate recorded for killing the player or helping to, or NONE */
 	k_player_respawn_seconds_field,

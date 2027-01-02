@@ -360,7 +360,7 @@ static inline void permutation_choice_add_default(s_permutation_choice *choice, 
 }
 
 // Chooses a look for each region of a new object, at random by weight, from what the variant offers or else from
-// the permutations that allow random selection. If there are none, uses the first one.
+// those that allow random selection. Otherwise uses the first permutation, if any.
 // Regions in hidden_region_mask get no look.
 // @retail 0x16d280
 void render_model_choose_permutations(long model_index, long variant_index, char *permutation_indices,
@@ -385,7 +385,6 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 		s_permutation_choice choices[k_permutation_choice_limit];
 		long count = 0;
 
-		// Start with the choices offered by the object variant.
 		if (variant_index != NONE)
 		{
 			s_model_variant *variant = &definition->variants[variant_index];

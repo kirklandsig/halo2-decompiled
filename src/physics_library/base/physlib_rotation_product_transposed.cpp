@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The physics library composes the left rotation with the inverse of the right rotation by
-// transposing a copy. The destination must be separate from the left matrix.
+// The physics library transposes a copy of the right matrix and multiplies the left matrix
+// by that copy. The destination must be separate from the left matrix.
 #include "physlib_constraint_builders.h"
 
 static inline void physlib_swap_numbers(float &a, float &b)

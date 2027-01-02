@@ -351,7 +351,7 @@ void player_hint_draw(long local_user_index)
 	limits.right = (short)(center_x + half_width);
 	limits.bottom = (short)(center_y + half_height);
 
-	// While a texture of the panel is not ready, neither the panel nor the text appears.
+	// If the panel is fully specified, a pending texture also hides the text.
 	if (player_hint_draw_background(&limits))
 		text_draw_string(&limits, text, NULL, NULL, 0, 1.0f, 0, NULL);
 }

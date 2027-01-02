@@ -1,11 +1,12 @@
 /* What the tests see of the device from inside, and what they put in front of
-   three calls it makes (test_bench.py's OBSERVED; the linker's --wrap): a clock
-   that they set, a count of the tries to load PulseAudio's library, and a watch
-   on one block of memory until it is freed. */
+   calls it makes (test_bench.py's OBSERVED; the linker's --wrap): a clock
+   that they set, a watch on one block of memory until it is freed and, on
+   Linux, a count of the tries to load PulseAudio's library. */
 #include "checks.h"
 #include <stdio.h>
 #include <stdlib.h>
 
+#ifndef _WIN32
 static int pulse_attempts;
 void *__real_dlopen(const char *name, int flags);
 
@@ -27,6 +28,8 @@ void *__wrap_dlopen(const char *name, int flags)
 }
 
 int test_pulse_attempts(void) { return pulse_attempts; }
+#endif
+
 int test_sink_open(void) { return sound_output_active(); }
 
 /* The test clock, in nanoseconds. The test's main thread sets it while the mixer's thread may read it, so both use it by

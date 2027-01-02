@@ -62,7 +62,7 @@ public:
 void c_physlib_multisphere_update_view::physlib_multisphere_triangle_agent_update(void const *multisphere_body, void const *triangle_body, void const *input, void *collision_output)
 {
 	physlib_timer_try_append("TtMultiSphereTri");
-	// The dispatcher supplies untyped bodies in multisphere, triangle order.
+	// The triangle-first agent swaps the bodies before calling.
 	s_physlib_multisphere_query_body const *multisphere_side =
 		(s_physlib_multisphere_query_body const *)multisphere_body;
 	s_physlib_multisphere_query_body const *triangle_side = (s_physlib_multisphere_query_body const *)triangle_body;

@@ -12,7 +12,7 @@ union vector3f;
 /* The result of collision_model_trace_segment: the hit, and the BSP, node and region it belongs to.
    Each BSP divides space with planes. Its leaves lead to surfaces of the model.
    node_index selects the model node whose transform places the BSP in the world.
-   The hit keeps the model node and region separately as well as in the packed BSP key. */
+   The node and collision region appear both separately and in the packed BSP key. */
 struct s_lookup_ray_result
 {
 	dword bsp_key;

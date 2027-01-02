@@ -81,7 +81,7 @@ union point3f;
 /* Stores the model variant index. A zero name selects the object definition's default variant. */
 void __fastcall object_set_variant(long object_index, string_handle name);
 
-/* Clears the pose blend and wakes the object and its parents. Requires an animation state. */
+/* Clears the animation state's pose blend. Wakes a sleeping object and its parents. */
 void __fastcall object_cancel_pose_blend(long object_index);
 
 /* Picks and saves each region's first permutation, at random by weight from what the variant offers, and updates

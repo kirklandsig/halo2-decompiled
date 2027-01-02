@@ -64,9 +64,9 @@ struct s_physlib_model_body_result
    Link tests use the original indices even then.
    The first selected body, which can be a replacement, supplies the motion unless a world link or the
    object's fixed-motion flag fixes the group. highest_level receives the highest level among
-   the selected bodies. A level is a number that each model body carries. It selects the collision
-   layer of a crate that is not fixed: low up to 1, high from 5 and middle between them, unless a flag of
-   the first selected body overrides the layer.
+   the selected bodies. A level is a number that each model body carries. If a crate requests nonfixed
+   motion, its layer is low up to 1, high from 5 and middle between them, unless a flag of the
+   first selected body overrides the layer.
    uses_sweep requests a test of the space a movable body crosses in one physics step. */
 bool __fastcall physlib_component_build_model_body(
 	s_physlib_component *component, s_physics_model_owner *owner, char const *motion_kinds, bool uses_sweep,

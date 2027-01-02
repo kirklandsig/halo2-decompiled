@@ -1,4 +1,4 @@
-/* Before physics, moving platforms wake nearby objects and mark them as riders.
+/* Before physics, platforms due for a late update mark nearby riders.
    After physics, each platform that asked for a late update (one after physics) takes a sample of its pose and
    velocity. The change between two samples moves the items and projectiles among its riders. Nothing here moves
    a unit. Bipeds read the platform's velocity instead (moving_platform_velocity.h). A platform whose updates
@@ -21,8 +21,8 @@ union vector3f;
 bool __fastcall object_move_with_platform(long object_index, vector3f *platform_velocity, bool rotate,
 	vector3f *impact_velocity);
 
-/* Wake the objects near a platform and mark them as its riders. The first platform to find a rider keeps it
-   for this tick. Weapons, equipment, garbage and projectiles wait for the end of the tick so they can use the
+/* Marks and wakes nearby active units, items and projectiles unless deferred or marked for deletion.
+   The first platform keeps each rider for this tick. Items and projectiles wait until tick end to use the
    platform's new motion. */
 void __fastcall platform_mark_carried_objects(long object_index);
 

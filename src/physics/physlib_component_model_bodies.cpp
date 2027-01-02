@@ -37,7 +37,7 @@ enum
 	_model_body_simulation_fixed = 5
 };
 
-/* s_physics_model_node::flags. The bodies of such a node keep their own motion when the rest is keyframed. */
+/* s_physics_model_node::flags. all_keyframed skips the bodies of this node. */
 #define k_physics_node_keeps_motion_flag 1
 
 struct s_physics_model_owner;
@@ -52,7 +52,7 @@ static inline void physlib_component_list_active_model_bodies(s_physics_node_bod
 }
 
 // Builds the component's bodies and joints from its object's physics model. Returns the highest level
-// among the model bodies used, or zero if the model is unavailable. Each model body has a level.
+// used or zero, whichever is greater. A missing model gives zero. Each model body has a level.
 // The highest level for the whole object helps decide which phantoms act on it. A phantom is a volume
 // that tracks and can push objects inside it. For a crate, each group's highest level helps select
 // that group's collision layer.
@@ -77,8 +77,8 @@ long __stdcall physlib_component_build_from_model(s_physlib_component *component
 		all_fixed = true;
 	if (object_model_bind_transforms(&context, component->object_index))
 	{
-		/* The tables here end at 64 bodies and 256 nodes, and the console writes past them. An object with more than that is
-		   treated like one without a physics model. */
+		/* The tables hold 64 bodies and 256 nodes. The port skips larger models before the
+		   unchecked writes to these tables. */
 		PORT_RETURN_WITH_NOTE_IF(
 			context.physics_model_data->body_count > k_maximum_model_rigid_bodies ||
 			context.physics_model_data->node_count > k_maximum_physics_model_nodes, highest_level,
@@ -174,7 +174,6 @@ void physlib_component_select_main_body(s_physlib_component *component, s_physic
 		s_physlib_component_rigid_body const *body = &component->rigid_bodies.data[body_index];
 		if (body->model_body_count > 0)
 		{
-			// The first model body's node is the candidate.
 			s_physics_rigid_body *model_body =
 				&matrices->physics_model_data->rigid_bodies[body->model_body_indices[0]];
 			if (model_body->node_index == NONE)

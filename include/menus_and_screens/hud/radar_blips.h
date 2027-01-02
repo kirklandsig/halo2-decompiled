@@ -50,7 +50,7 @@ struct s_motion_sensor_player
 };
 
 // The sensors of all local players and what they share. sample_index is the slot of the newest sample in
-// every player's samples. The older samples follow it in order and wrap around at the end of the array.
+// each active player's samples. The older samples follow it in order and wrap at the end of the array.
 // update_ticks counts down to the next search for nonplayer objects.
 struct s_motion_sensor_globals
 {
@@ -94,9 +94,9 @@ void __fastcall motion_sensor_render(long local_player_index, short const *origi
 
 /* Returns true if the nonplayer list contains an enemy vehicle with at least one boarding seat
    that passes the distance, speed and direction tests. The world positions must be less than
-   4 units apart. The vehicle must move below 1.5 world units per second. The direction from
-   the player's unit to the vehicle, measured between their bounds centers, must be more than
-   30 degrees from the unit's forward direction. */
+   4 units apart. The vehicle's root must move below 1.5 world units per second. The direction from
+   the player's unit to the vehicle, measured between bounds centers, must be over 30 degrees
+   from the unit's forward direction. */
 bool __fastcall motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index);
 
 /* Returns true if the nonplayer list contains an enemy biped or vehicle within horizontal

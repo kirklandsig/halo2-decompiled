@@ -1,5 +1,5 @@
 /* The start of the fonts: they are copied to the utility drive (z:, room on the hard disk for copies) if needed,
-   and the font table is read, which names the font file of each text style (slot). */
+   and the font table is read, which names the file for each font slot. */
 
 #ifndef FONT_TABLE_STARTUP_H
 #define FONT_TABLE_STARTUP_H

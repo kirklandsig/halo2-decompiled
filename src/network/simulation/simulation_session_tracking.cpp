@@ -15,7 +15,7 @@
    A network game is synchronous or distributed. In a synchronous game the host sends tick updates without the
    running flag or actor controls. The client applies the updates but skips the running part of each tick.
    In a distributed game the host sends changes to individual entities.
-   On the authority a player is confirmed once the watcher and all clients that take part know the player. */
+   The authority confirms valid slots for active players known to the watcher and participating clients. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -65,7 +65,6 @@ static inline s_network_session_membership *watcher_session_membership(c_network
 	return result;
 }
 
-/* Tells the world the address of this machine. */
 static inline void simulation_world_set_local_address(c_simulation_world_state *world, const s_machine_address *address)
 {
 	world->local_address = *address;
@@ -151,7 +150,7 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 }
 
 // Returns how far this machine has come in joining (e_connection_stage), for the joining screen. A local game comes
-// first, then a map that is still being copied, then the world's connection state and last the session's state.
+// first, then a wait for the map, then the world's connection state and last the session's state.
 // The stage is _connection_stage_none if none of them gives one, and always without a world, even with a session.
 // @retail 0x83db0
 long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher)
@@ -343,8 +342,8 @@ bool simulation_player_changed(const s_machine_address *machines, dword player_m
 
 /* Finds out how to make room for a player at player_index. The caller swaps that slot with *slot, unless *slot is NONE
    or player_index itself. Then it removes whoever is at player_index if *remove_occupant is true.
-   A returning player gets back the last record with the same key. Otherwise a departed occupant moves
-   to a free slot, or the earliest departure loses its record if all slots are full. */
+   A returning player gets the last matching record of a player who left. Otherwise a departed occupant
+   moves to a free slot. With no free slot the earliest departure loses its record. */
 // @retail 0x83c90
 void simulation_player_collection_find_slot(const s_simulation_player_collection *collection,
 	long player_index, const t_player_key *key, long *slot, bool *remove_occupant)
@@ -461,7 +460,7 @@ void simulation_watcher_update_machines(s_simulation_world_owner *watcher)
 }
 
 // Returns true if the watcher slot holds an active player with this key.
-// player_index is used as it is, so it has to be a valid slot. A handle with a salt would read past the array.
+// Pass a slot without its salt. A salted index can read past the array if the mask test passes.
 // @retail 0x83bd0
 bool simulation_watcher_player_valid(long player_index, const s_simulation_world_owner *watcher, const t_player_key *key)
 {
@@ -709,8 +708,7 @@ static __forceinline void collection_remove_player(s_simulation_player_collectio
 }
 
 /* Adds a session player to the same slot of the watcher and appends the updates for it. The addition always comes
-   last. A swap and a removal come before it if simulation_player_collection_find_slot asks for them, which an empty
-   slot does only when the player has a saved record elsewhere. */
+   last, after any swap or removal. An empty slot needs a swap only to recover a departed player's record. */
 static __forceinline void watcher_player_add(s_simulation_world_owner *watcher,
 	long player_index, const s_simulation_session_player *session_player,
 	const s_machine_address *machine, long *count, s_simulation_player_update *updates)
@@ -784,7 +782,7 @@ void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owne
 				const s_machine_address *machine = &machines[session_player->machine_index];
 				if (session_player->controller_index == NONE)
 					continue;
-				// Two players on one machine cannot share a user slot or controller.
+				// Only active players on the same machine can conflict.
 				bool conflict = false;
 				for (long j = 0; j < k_player_control_count; j++)
 				{
@@ -1044,7 +1042,7 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 			}
 		}
 
-		// Save the new machine list for the next tick and request a player acknowledgment.
+		// Mark the machine list as changed and request a player acknowledgment.
 		watcher->machine_update_number = change_count;
 		watcher->membership_version = membership_version;
 		watcher->machine_mask = mask;
@@ -1058,7 +1056,7 @@ done:
 }
 
 // Updates the world's role, machines and views and returns true if the simulation can continue. A local game always can.
-// If the session is in no state to update views, the world frees its views and disconnects. The result is still true,
+// If a session in use cannot update views, the world frees its views and disconnects. The result is still true,
 // so that a later update can open them again. A world that has given up stays so.
 // Returns false without a world or a usable session, or if the change of role, the new machine list or the update of
 // the views fails. simulation_update then calls simulation_halt, after which the world no longer tries to connect.

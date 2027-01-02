@@ -1,5 +1,4 @@
-/* Detaching the physics components of game objects, before a save or a load and before the physics world
-   goes away. */
+/* The game detaches components before world shutdown. A flag can skip this step before a save or load. */
 
 #ifndef PHYSLIB_OBJECT_TEARDOWN_H
 #define PHYSLIB_OBJECT_TEARDOWN_H

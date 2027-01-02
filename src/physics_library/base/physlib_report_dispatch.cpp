@@ -4,7 +4,7 @@
 #include "physlib_default_error_handler.h"
 #include "physlib_report_output_stubs.h"
 
-// Writes the report as one line of text (file, line number, ID, title and message) and calls the function
+// Formats the file, line number, ID, title and message, adds a newline if it fits and calls the function
 // for its level. Level 0 reports an error. Levels 0 through 3 receive the text.
 // Other levels call a function without it.
 // Passing true to the stream constructor clears the buffer and reserves the last byte for a terminating zero.

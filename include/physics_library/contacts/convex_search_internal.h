@@ -165,9 +165,9 @@ __forceinline void search_transform_points(c_query_transform const *transform, _
 	}
 }
 
-/* Reduces the two features and returns 0 for a separating direction or 1 for overlap or an
-   unhandled pair. On return 0, normal points from the first shape toward the second and need
-   not have unit length. Each case is eight times the first vertex count plus the second vertex
+/* Returns 0 with a candidate normal from the first feature toward the second, or 1 for
+   overlap or an unhandled pair. Coincident points give a zero normal.
+   Each case is eight times the first vertex count plus the second vertex
    count. The nesting and references match the original's code. */
 __forceinline int search_reduce_features(s_physlib_convex_search_features &features)
 {

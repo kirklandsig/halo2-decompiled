@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Copies a collision collector's stop flag. After each child shape, a tree overlap query checks
+// Copies a collision collector's stop flag. After each child test, a tree overlap query checks
 // this flag to see whether the collector has enough hits.
 #include "physlib_query_flags.h"
 

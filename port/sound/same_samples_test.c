@@ -16,7 +16,7 @@
    log a line "ASKED <rounds of questions> WITHOUT <rounds that did not mix>".
 
    Both print DONE at the end. Start at test_sides for the loops and at play for the recordings.
-   It builds for Linux. */
+   The test builds this for Windows too. "quiet" has to give the same recording there. */
 #include "placed_voice_test.h"
 #include "sample_filters_test.h"
 #include <stdio.h>

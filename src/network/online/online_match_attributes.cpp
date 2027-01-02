@@ -119,8 +119,8 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
 	return k_online_match_parameter_count;
 }
 
-/* Writes the attributes a session is listed with and returns their number. Includes the mask of party sizes
-   that still fit and separate search flags for sizes 1 through 7 and one for 8 or more.
+/* Writes the attributes a session is listed with and returns their number. Includes the advertised party
+   size mask and separate search flags for sizes 1 through 7 and one for 8 or more.
    Clears count entries but always writes k_online_match_attribute_count attributes. */
 // @retail 0xb4b80
 long online_match_session_build_attributes(long count, s_online_session_attribute *attributes,
@@ -149,7 +149,7 @@ long online_match_session_build_attributes(long count, s_online_session_attribut
 	attributes[6].attribute_id = _online_match_attribute_party_size_mask;
 	attributes[6].changed = true;
 	attributes[6].value = properties->party_size_mask;
-	// Bit n admits a party of n + 1 players. The last flag combines all sizes from eight up.
+	// Bit n represents a party of n + 1 players. The last flag covers sizes eight and up.
 	attributes[7].attribute_id = _online_match_attribute_fits_party_of_1;
 	attributes[7].changed = true;
 	attributes[7].value = (long)(properties->party_size_mask & 1);

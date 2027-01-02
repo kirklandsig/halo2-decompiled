@@ -57,8 +57,8 @@ CHECK_SIZE(bounded_shape_collection, 0x30);
    key walk. The collection is built in a tag's own storage and belongs to the tag. */
 struct c_bsp_surface_collection : bounded_shape_collection
 {
-	/* The references that a shape in a tag's storage starts with. The count is this high so that releases do not
-	   bring it to zero (physlib_reference_remove). */
+	/* The collection starts with this many references. If the count reaches zero in the cache,
+	   physlib_reference_remove sets it back to one. */
 	enum { k_tag_shape_reference_count = 0x80 };
 
 	/* The model tag whose materials the surfaces use, or NONE for the loaded level section (structure BSP).

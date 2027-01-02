@@ -37,8 +37,8 @@ CHECK_SIZE(s_replicated_player_state, 0x38);
 CHECK_OFFSET(s_replicated_player_state, connection_statistics, 0x26);
 
 // Builds a player update for clients by comparing the requested fields with the saved state.
-// The mask returns the fields written. An empty slot clears it. A requested death marker always goes out,
-// even if unchanged, because apply_player_update restarts the marker timer on the client.
+// The mask returns the fields written. An empty slot clears it. A requested death marker is copied
+// even if unchanged. apply_player_update restarts the marker timer on the client.
 // @retail 0x24de80
 void c_game_engine::build_player_update(short player_slot, dword *mask, long state_size, s_replicated_player_state *state)
 {

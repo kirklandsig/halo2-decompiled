@@ -29,9 +29,8 @@ static inline dword presence_cache_time(void)
 	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
-// Follows the running lookup and stores the user's first clan in the cache as soon as results arrive, then starts one
-// for the next queued user. A failed task or an empty list leaves a cached answer with an empty name and a clan ID of
-// zero.
+// Stores the user's first clan as soon as results arrive, then tries the next queued user.
+// A failed task or an empty list leaves a cached answer with an empty name and a clan ID of zero.
 // @retail 0x8bf70
 void clan_name_cache_update(s_clan_name_cache *cache)
 {
@@ -300,14 +299,13 @@ void online_presence_get_latest(long task_index, DWORD group_id, DWORD count, XO
 	}
 }
 
-// Tells whether a title ID stands for this game.
 // @retail 0x8c540
 bool online_title_is_this_title(DWORD title_id)
 {
 	return (bool)XOnlineTitleIdIsSameTitle(title_id);
 }
 
-// Stops watching all users of the task.
+// Clears all groups while connected.
 // @retail 0x8c550
 void online_presence_task_clear(long task_index)
 {

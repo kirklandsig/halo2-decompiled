@@ -1,8 +1,8 @@
-/* The physics library builds its allocators in place in g_physlib_memory_block.
+/* The physics library builds its pool allocators in place in g_physlib_memory_block.
    Start with c_physlib_abstract_allocator for the common interface and physlib_memory_pools_initialize
    for the setup. A fixed buffer of 0x15000 bytes serves startup allocations, and a page pool serves
-   the running simulation. When space runs short, two more fixed buffers draw on AI scratch space
-   and physical memory as needed. physlib_memory_relieve_pressure can evict objects or rebuild the simulation. */
+   the running simulation. The game reserves AI scratch space in advance and borrows physical
+   memory as needed. physlib_memory_relieve_pressure can evict objects or rebuild the simulation. */
 
 #ifndef PHYSLIB_MEMORY_POOLS_H
 #define PHYSLIB_MEMORY_POOLS_H
@@ -199,7 +199,7 @@ public:
 	}
 
 	void *m_buffer;
-	long m_size; /* Usable bytes, rounded down to a multiple of four. */
+	long m_size; /* Low 28 bits rounded down to a multiple of four. */
 	long m_count; /* Live blocks, one entry per block. */
 	byte unknown24[0x30 - 0x24];
 };

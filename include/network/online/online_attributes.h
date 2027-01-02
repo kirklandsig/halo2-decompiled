@@ -88,7 +88,7 @@ CHECK_SIZE(s_online_session_attribute, 0x10);
 
 /* The seven properties of a session, which its host lists and a search reads back. s_online_match_property_values
    holds the same as an array. A listing without a playlist sets hopper_index and the three levels to NONE.
-   Bit n of party_size_mask admits a party of n + 1. The service also gets eight separate flags,
+   Bit n of party_size_mask lists size n + 1. The service also gets eight separate flags,
    one per bit through bit 6 and one for any higher bit. */
 struct s_online_match_properties
 {
@@ -98,7 +98,7 @@ struct s_online_match_properties
 	long adjusted_minimum_level; /* Lowest player level, raised if needed to the bottom of the continuous range
 	                                that can play with the highest player. */
 	long maximum_level;
-	long session_age; /* Seconds since the session started. */
+	long session_age; /* Age in seconds, zero for parties. */
 	dword party_size_mask;
 };
 

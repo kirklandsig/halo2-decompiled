@@ -28,7 +28,7 @@ struct s_local_clan_info
 		byte data[k_local_clan_data_size];  /* XONLINE_TEAM's properties and the bytes after them */
 		wchar_t name[k_local_clan_data_size / sizeof(wchar_t)];
 	};
-	dword member_count;  /* The last member to leave deletes the clan. */
+	dword member_count;  /* The last member asks to delete the clan. */
 };
 #pragma pack(pop)
 /* The menus round the storage for a local clan up to a whole number of dwords. */

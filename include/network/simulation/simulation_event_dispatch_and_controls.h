@@ -2,7 +2,7 @@
    the machines share, such as a unit) instead of whole ticks. A view is this machine's end of the connection to one other
    machine. Each view has a packet client with three channels: events, entities and the controls of units (characters
    and vehicles). The channels offer what they have to send, and the packet client takes the offers in the order of
-   their priority. Most priorities depend on how near a thing is to the other machine's players and on where they look.
+   their priority. Some priorities depend on how near a thing is to the other machine's players and on where they look.
    Begin with c_replication_view_storage near the end, which holds all this for one view, and then read
    c_replication_packet_client and c_view_replicator, the interface of a channel. The entity channel has a header of its
    own, replication_entity_channel.h. The views share one queue of events (s_replication_event_queue), and
@@ -196,8 +196,8 @@ public:
 	virtual long read_blocks(dword key, s_bitstream *stream, long max_blocks,
 		s_replication_receive_block *blocks, long *count_out);
 
-	/* Keeps the received control and motion for the simulation to take. A later block replaces either part, even if the
-	   simulation has not taken the earlier one. */
+	/* Keeps the received control and motion for the simulation to take. A later block replaces only the parts
+	   it carries, even if the simulation has not taken them. */
 	virtual void apply_block(s_replication_receive_block *block);
 
 	/* Makes the channel ready for a new view. Sets the relevance source and clears the pending and received masks and the
@@ -304,15 +304,15 @@ public:
 	/* Writes the payload using the event definition. data_size counts decoded bytes. */
 	virtual void encode_event(long event_type, long data_size, long payload, long stream);
 
-	/* Releases the event's hold on its entities when the event leaves the queue. An entity can be deleted once the last
-	   event that holds it has released it. */
+	/* Releases the event's hold on its entities when the event leaves the queue. The last release lets the
+	   channel send the deletion. */
 	virtual void release_entity_holds(s_simulation_event_header *event);
 
 	/* Gives the event's priority for one recipient and the estimated bits of its payload. Both are zero if the event does
 	   not apply to the recipient or if one of its entities rules it out.
-	   An entity passes if the recipient's channel holds the same handle and another machine owns the entity. An entity of
-	   this machine must also be known to the recipient and not be marked for deletion. One that fails this still passes
-	   if it is marked for deletion and the definition allows pending deletion.
+	   Each entity must match the handle in the recipient's channel. An entity owned by another machine then passes.
+	   A local entity must be known to the recipient unless marked for deletion. A marked local entity passes
+	   only if the definition allows pending deletion.
 	   A positive fixed priority overrides the range based on relevance. */
 	virtual void rate_event(s_simulation_event_header *event, s_replication_observer_set *observers,
 		real *priority, long *estimated_bits);
@@ -442,7 +442,7 @@ public:
 	byte unknown0a[2];
 	long view_index;
 	s_replication_packet_events *sent_packets;  /* Newest first. */
-	long sent_packet_count;  /* Counts a record even if none of its events fitted. A cleared channel keeps the count. */
+	long sent_packet_count;  /* Counts a record even if none of its events fit. A cleared channel keeps the count. */
 	s_replication_event_queue *queue;  /* the world's queue, which all views share */
 	long delivered_event_count;
 	long pending;  /* Events waiting to be sent, without those in flight. */
@@ -481,7 +481,7 @@ public:
 	c_replication_packet_client() { is_initialized = false; }
 	~c_replication_packet_client();
 
-	/* Returns true and requests reliable delivery if any channel has work.
+	/* Returns true and requests a numbered packet if any channel has work.
 	   Otherwise returns false and leaves is_reliable alone. */
 	virtual bool has_data(bool *is_reliable);
 
@@ -574,10 +574,10 @@ struct s_replication_relevance_view
 struct s_replication_observer_set
 {
 	c_replication_relevance_source *owner;
-	byte is_unsynchronized;  /* The client is still joining. Never set in an authority view. */
+	byte is_unsynchronized;  /* Client views need matching IDs and both ends synchronized. False for authority views. */
 	byte unknown05[3];
-	/* The players of the game that the client has confirmed. The client reports such a slot as occupied and active, and
-	   the key it gives matches the world and the session, where the player has not left. NONE for an authority view. */
+	/* Slots the client reports as occupied and active. Each key must match the world and the session,
+	   where the player has not left. NONE for an authority view. */
 	long player_mask;
 	long count;  /* Number of viewpoints found on that machine. */
 	s_replication_observer entries[k_local_player_limit];
@@ -656,7 +656,7 @@ void replication_node_remove(s_replication_event_queue *queue, s_replication_eve
    Returns the original address even when the node has been freed. */
 s_replication_event_node *replication_node_free(s_replication_event_node *node, long flags);
 
-/* Returns the world slot for this machine and user slot (0 to 3), or NULL. The gamepad index is separate. */
+/* Returns the world slot for the given machine and user slot (0 to 3), or NULL. The gamepad index is separate. */
 s_replication_world_player *__stdcall simulation_world_find_player_by_user(
 	void *world_address, s_machine_address *address, long user_index);
 

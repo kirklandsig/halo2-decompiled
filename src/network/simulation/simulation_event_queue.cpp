@@ -427,7 +427,6 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 			PLAYER_DATUM_AT(controller->datum_index)->unit_index);
 		s_player_object_motion motion;
 		bool valid = simulation_player_get_motion(controller->datum_index, &motion);
-		// Only a local client sends motion alongside the controls.
 		if (destination)
 		{
 			long index = controller->player_index;

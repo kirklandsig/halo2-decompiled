@@ -14,9 +14,9 @@
 // @retail 0x2f9620 deleting c_physlib_convex_multiray_agent
 // @retail 0x2f9650 destructor c_physlib_convex_multiray_agent
 
-// Sweeps the convex body against the rays by moving the rays in the opposite direction.
-// The multiray agent expects the rays first. Reversing the direction preserves relative motion,
-// and the collectors return hits in the original body order.
+// Passes the rays first to the pair cast and reverses the path.
+// The cast calls this agent's virtual closest point query, which swaps the bodies again.
+// The collectors return hits in the original body order.
 // @retail 0x2f9530
 void c_physlib_pair_cast_agent::physlib_convex_multiray_agent_cast(void const *convex_body, void const *multiray_body, void const *input, void *collector, void *start_collector)
 {

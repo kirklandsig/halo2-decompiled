@@ -16,7 +16,7 @@
 #include "interface.h"
 #include "tag_links.h"
 
-// If set at map reset, this disables the action prompt, campaign teammate markers and scripted waypoints.
+// If set at map reset, this stops prompt updates, campaign teammate markers and scripted waypoints.
 // HUD allocation clears it. Nothing sets it to true.
 bool g_hud_items_disabled;
 bool g_4ee4c1; // HUD allocation clears this flag. Nothing reads it.

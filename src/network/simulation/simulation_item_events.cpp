@@ -255,7 +255,6 @@ void c_projectile_type::on_identifier_changed(s_simulation_entity *entity)
 	}
 }
 
-// Fills the creation data of a projectile from its object.
 // @retail 0xa0b00
 void c_projectile_type::fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data)
 {
@@ -277,7 +276,7 @@ void c_projectile_type::fill_creation_data(long object_index, long data_size, s_
 	creation->projectile.target_marker_index = NONE;
 	if (projectile->projectile.target.object_index != NONE)
 	{
-		// The target can be any object. Its simulation index is in the common object data.
+		// The writer sends the marker only if the target has an entity.
 		creation->projectile.target_entity_index =
 			OBJECT_DATUM_AT(projectile->projectile.target.object_index)->replication_entity_index;
 		creation->projectile.target_marker_index = projectile->projectile.target.marker_index;
@@ -1005,7 +1004,6 @@ bool c_game_engine_event::decode(long data_size, void *payload, s_bitstream *str
 	return PORT_OR_CONSOLE(event_group_has_responses(event->type), true);
 }
 
-/* the material index that means no surface */
 extern short g_surface_material_none;
 
 // Reads a projectile detonation event and always returns true.
@@ -1042,7 +1040,7 @@ bool c_projectile_effect_event::apply(long entity_count, long const *entities, l
 	s_projectile_effect_payload const *event = (s_projectile_effect_payload const *)payload;
 	if (event->flags && event->definition_index != NONE && cache_tag_get_in_group(_tag_code_projectile, event->definition_index))
 	{
-		// Airbursts play the ordinary detonation effect unless the combined effect is requested.
+		// The combined effect takes precedence over the ordinary one.
 		// The sender uses the same flag for airbursts and ordinary detonations.
 		if (event->flags & (k_detonation_effect_flag | k_combined_detonation_effect_flag))
 			projectile_spawn_detonation_effect(event->definition_index, &event->position,
@@ -1316,7 +1314,6 @@ bool c_projectile_attached_event::apply(long entity_count, long const *entities,
 			s_world_location const *location = &event->location;
 			if (event->location.cluster_index == NONE && event->location.leaf_index == NONE)
 				location = 0;
-			// The PC checks that the target has the node before linking the projectile to it.
 			PORT_RETURN_IF(target != NONE && !object_node_exists(target, event->node_index), false);
 			if ((event->target_node_flag && event->node_index != NONE) || (!event->target_node_flag && event->node_index == NONE))
 			{

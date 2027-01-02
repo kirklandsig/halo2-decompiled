@@ -48,7 +48,7 @@ static inline bool controller_world_is_authority(c_simulation_world_state *world
 /* Writes the action to apply for a player and returns true, or returns false and leaves output untouched.
    In a distributed game it first takes any new control packet of a remote player, on the host from the player's
    machine and on a client from the host. The cached action must be valid and younger than control_expiry_time
-   seconds. Players in send-only mode never have one. */
+   seconds. Send-only mode ignores it. */
 bool __stdcall simulation_controller_get_action(s_simulation_controller *controller, s_player_action *output);
 
 #endif

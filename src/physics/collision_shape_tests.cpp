@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* Tests points and segments against a collection of spheres, cylinders and prisms.
    The shapes stand for the level and the objects near a query, grown by the size of an upright capsule.
-   A prism stands for a face, a cylinder for an edge, a sphere or capsule for a vertex and a capsule for a biped.
+   Prisms cover faces and edge strips, cylinders the edges, and spheres or capsules the vertices and bipeds.
    Testing the center of the capsule's lower end is then enough. collision_shape_construction.cpp builds the shapes.
    A prism extends a flat polygon along its normal by the given thickness, which is the capsule's radius.
    The tested center lies on the prism's outer plane when the capsule touches the face.
@@ -159,7 +159,6 @@ PRIVATE inline void shape_scale3d(vector3f const *vector, real scale, vector3f *
 	result->k = vector->k * scale;
 }
 
-// Returns the sum of two squared components in the order supplied.
 PRIVATE inline real shape_square_sum(real const &first, real const &second)
 {
 	real square = first * first;

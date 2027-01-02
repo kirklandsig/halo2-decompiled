@@ -30,8 +30,8 @@ CHECK_SIZE(s_physlib_body_states, 0x1308);
    k_maximum_saved_bodies - 1. The single body of a character has the index -1. */
 void __fastcall physlib_component_body_states_get(s_physlib_component *component, s_physlib_body_states *states);
 
-/* Gives each body the matrix and velocities saved for its first model body, if there are any. A fixed body takes only
-   the matrix. physlib_components.cpp tells when a body can lose the velocities again. */
+/* Applies the state saved for each body's first model body, if any. Fixed bodies take only the matrix.
+   Rotation lock skips angular velocity. Reinserting the component can overwrite velocities. */
 void __fastcall physlib_component_body_states_set(s_physlib_component *component, s_physlib_body_states const *states);
 
 #endif

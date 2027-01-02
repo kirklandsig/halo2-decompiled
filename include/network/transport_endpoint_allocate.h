@@ -1,4 +1,3 @@
-/* Allocating an endpoint for network traffic. */
 
 #ifndef TRANSPORT_ENDPOINT_ALLOCATE_H
 #define TRANSPORT_ENDPOINT_ALLOCATE_H

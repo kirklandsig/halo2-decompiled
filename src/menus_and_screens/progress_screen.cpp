@@ -82,7 +82,7 @@ inline bool progress_fraction_visible(real const *fraction)
 }
 
 // Polls the task and updates the text and progress bar. When the task finishes, runs cleanup once
-// if supplied and starts closing the screen. The last report stays visible while the screen closes.
+// if supplied and starts closing the screen. It keeps using the last report while closing.
 // @retail 0x2acbc7
 void c_progress_screen::update_tree()
 {

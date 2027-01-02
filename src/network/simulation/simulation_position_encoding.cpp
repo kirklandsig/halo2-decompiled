@@ -26,7 +26,6 @@ static inline long world_leaf(real const *point)
 	return bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)point);
 }
 
-/* the range of a relative position on each axis */
 const real_bounds g_simulation_relative_position_bounds_table[k_position_axis_count] =
 {
 	{ -k_relative_position_limit, k_relative_position_limit },

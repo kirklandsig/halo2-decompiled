@@ -1,7 +1,7 @@
 /* The saved state of an object in a network game, and the numbers of the fields that an update can
    carry. The state belongs to the object's entity, the simulation's record of an object that other
    machines must know (s_simulation_entity in simulation_entity_table.h).
-   A network update selects the parts of an object that changed. Items, devices and weapons extend
+   An update usually selects only the fields that changed. Items, devices and weapons extend
    the common motion, vitality and damage fields. Units add theirs in simulation_objects.h.
    Start with s_simulation_object_state. */
 
@@ -112,7 +112,7 @@ struct s_simulation_object_state
 	};
 	byte unknown4e[0x2];
 	byte region_count; /* regions in use, though an update sends the whole array */
-	byte region_states[k_model_region_limit]; /* damage stage for each model region */
+	byte region_states[k_model_region_limit]; /* damage state of each model region */
 	byte joint_count; /* one bit per joint in each mask */
 	word broken_constraint_mask;
 	word loosened_constraint_mask;

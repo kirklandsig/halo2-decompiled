@@ -29,16 +29,16 @@
 
 /* s_physics_rigid_body::flags_word. Only the first body of the group is tested here. */
 #define k_rigid_body_unknown_flag_0 1
-/* Bit 1 forces the group into the override layer (2). The world filter disables
-   collisions between this layer and bipeds, vehicles, crates and machines.
-   It also excludes the unassigned layer (13) and the creature layer (15). */
+/* Bit 1 forces the group into the override layer (2). The filter excludes the biped,
+   vehicle, crate, machine, creature (15) and unassigned (13) layers.
+   Layer 2 still allows collisions with the fixed layer. */
 #define k_rigid_body_override_layer_bit 1
 
 /* s_biped_movement::flags. */
 #define k_character_physics_without_body_bit 5
 #define k_character_physics_fallen_layer_bit 6
 
-// The character has no entry in a physics model. The body list reads this byte as -1.
+// This body has no model body index. The body list reads this byte as -1.
 #define k_physlib_no_model_body 0xff
 
 /* The flags or type in an object's s_object_header_datum. The sum of bytes matches the original's code. */
@@ -93,7 +93,7 @@ bool physlib_component_build_model_body(s_physlib_component *component, s_physic
 
 		word definition_flags = first_definition->flags_word;
 		// This tests bit 0 of the first model body's flags or whether the object is a vehicle.
-		// The meaning of bit 0 is unknown. The result is never read.
+		// The result is never read.
 		// It is written this way to match the original's code.
 		volatile bool is_flagged_or_vehicle;
 		if ((definition_flags & k_rigid_body_unknown_flag_0) ||
@@ -159,7 +159,6 @@ public:
 	virtual void set_inverse_inertia(s_physlib_rotation *) = 0;
 };
 
-/* The result of the lookup below. */
 struct s_character_shape_reference
 {
 	c_physlib_character_shape *living_collider;

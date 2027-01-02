@@ -32,15 +32,15 @@ struct s_query_batch_result
 	byte unknown0a[2];
 	point3f position;
 	vector3f normal;
-	long hit_component_index; // NONE for a collision surface, a body without a component or a miss
-	long hit_rigid_body_index; // Body within the hit component, or NONE
+	long hit_component_index; // NONE for a surface or miss, zero if the property is absent
+	long hit_rigid_body_index; // Body index with the same defaults
 	bool has_surface_velocity;
 	byte unknown2d[3];
 	vector3f surface_vector; // World units per second when has_surface_velocity is set
 };
 
-/* Finds the nearest eligible ground contact for each sphere whose contact normal has an upward
-   component greater than minimum_normal_z.
+/* Nearest valid hit per slot with normal.k > minimum_normal_z.
+   Slot = sphere key plus 8 per prior multisphere set for hit shapes 1-16.
    Initializes count results to misses, even without a query shape.
    A closer candidate can change the material or surface velocity even if rejected.
    A level surface can also leave its plane normal in normal if the slope test fails.

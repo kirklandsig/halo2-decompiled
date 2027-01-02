@@ -103,7 +103,7 @@ void __stdcall session_client_remove_party(c_session_client *client, const s_ses
 
 // Fills in one player's entry in the game roster from the session's record of the player and the address of the
 // player's machine. output->machine_user_index holds the local user slot.
-// With a playlist (hopper) selected, the levels and rating come from the roster summary if it lists the player.
+// With a playlist (hopper) selected, the summary is required. It supplies listed players' levels and ratings.
 // Otherwise those assigned in the session stay.
 // In a team game an assigned team is clamped to the eight teams. In a game without teams default_team replaces it.
 // The caller passes the roster index there, which puts each player on a side of their own. A player without a team
@@ -384,7 +384,7 @@ void c_session_state_joining::session_state_joining_clean_up()
 }
 
 /* Returns a random number between start and end, an adjustment in milliseconds for a matchmaking timer.
-   It draws from local_seed, which starts from the clock, and leaves the seed of the simulation alone.
+   It draws from local_seed, set from time(), rand() and GetTickCount(), and leaves the simulation seed alone.
    With the default limits the range is -5536 through 0. */
 static inline short session_random_range(short start, short end)
 {
@@ -540,7 +540,7 @@ void c_session_state_joining::session_state_joining_begin_with_description(const
 		state->user_count = user_count;
 		memset(state->users, 0, sizeof(state->users));
 		memcpy(state->users, users, user_count * (long)sizeof(XUID));
-		// A nonzero unlisted also means that the session's key is for local addresses. A host always sends zero.
+		// A nonzero unlisted selects local addresses. The host sets it to zero in the browser summary.
 		state->destination.uses_local_addresses = description->unlisted;
 		// The destination stores the network library's ID, key and address in byte arrays.
 		*(XNKID *)state->destination.session_id = description->session_id;
@@ -588,7 +588,7 @@ void session_state_joining_start_party_transfer(c_session_state_joining *self)
 	}
 }
 
-// Runs the departure step of a party's move, in which each machine switches from the old party to the target session.
+// Checks whether this machine can switch sessions during the departure step of a party's move.
 // The join fails if the target is no longer live. Otherwise peers can switch immediately.
 // The host can switch when it is alone or the time allowed for departure runs out.
 // @retail 0x6fbe0
@@ -798,7 +798,7 @@ void online_connection_lost_leave_sessions(void)
 	}
 }
 
-// Answers and removes every waiting join request. A nonzero reason (e_join_refusal) rejects them all.
+// Empties the queue. Only refusals get replies. A nonzero reason (e_join_refusal) rejects all requests.
 // With zero, the session evaluates each request separately.
 // @retail 0x6dc60 standard
 void __stdcall session_client_answer_all_requests(c_session_client *client, long reason)

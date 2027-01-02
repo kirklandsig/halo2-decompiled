@@ -48,7 +48,7 @@ void object_interpolated_values_clear_all(long object_index)
 }
 
 /* Fades the object's recent shield damage to the target over a time in seconds, at most 127 ticks. A time
-   that rounds to no tick sets it at once. The target holds until another call. Target and time both zero
+   that rounds to no tick sets it at once. Shield depletion clears the value. Target and time both zero
    clear the value and restore normal decay. */
 // @retail 0x10ad90
 void object_recent_shield_damage_fade_start(long object_index, real target, real seconds)

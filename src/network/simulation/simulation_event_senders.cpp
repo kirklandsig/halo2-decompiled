@@ -2,7 +2,7 @@
 // Sends events between machines in a distributed game. Clients request actions from the host.
 // The host sends events to all clients, to one player's machine or to all but the controlling player's machine.
 // The host also marks game engine and breakable surface entities for updates.
-// Each event sender fills a message and hands it to simulation_event_send_excluding_player or, for one player alone, to
+// The senders call simulation_event_send_excluding_player or, for one player alone,
 // simulation_event_send_to_player. simulation_event_send_game_engine shows an event for all clients,
 // simulation_event_request_vehicle_flip a request to the host, and simulation_event_send_weapon_reload an action
 // that both sides report. The order in the file is roughly: the rules of the game, breakable surfaces, vehicles and devices,
@@ -72,7 +72,6 @@ void simulation_event_send_game_engine(s_event *event)
 	{
 		s_event copy = *event;
 
-		// The recipient, cause and effect are sent as player slots.
 		if (copy.recipient_player_index != NONE)
 			copy.recipient_player_index &= k_player_slot_mask;
 		if (copy.cause_player_index != NONE)
@@ -226,8 +225,8 @@ void simulation_event_request_vehicle_exit(long unit_index)
 	}
 }
 
-// The pickup event, as the senders below fill it. The constructor clears only the payload following the pickup
-// type, including its trailing padding.
+// The pickup event, as the senders below fill it. The constructor clears from item_definition_index
+// through the trailing padding.
 struct s_pickup_message : s_unit_pickup_event_data
 {
 	s_pickup_message()
@@ -360,8 +359,8 @@ struct s_section_damage_message : s_damage_section_response_event_data
 CHECK_SIZE(s_section_damage_message, sizeof(s_damage_section_response_event_data));
 
 // Reports from the host that a stage of an object's damage region is destroyed or that the stage's delay effect
-// starts. A damage region is a part of the model that takes damage of its own. Its destruction goes
-// in stages, and stage_index selects one.
+// starts. A damage region takes damage in stages. stage_index selects the stage, which can change
+// the appearance of a model region.
 // @retail 0xa8360
 void simulation_event_send_section_damage(long object_index, long region_index, long stage_index, long delay_effect_only)
 {
@@ -595,7 +594,7 @@ void simulation_event_send_weapon_reload(long unit_index)
 
 // Reports the start of a unit's melee attack from the host or the controlling client.
 // The attack can be a normal strike or a lunge, and the target can be NONE.
-// The receiving machine suppresses hit damage because a separate event carries it.
+// The receiver suppresses hit damage. A client can report a hit separately.
 // @retail 0xa8cf0
 void __stdcall simulation_event_send_melee_start(long unit_index, long target_index, long strike_type)
 {

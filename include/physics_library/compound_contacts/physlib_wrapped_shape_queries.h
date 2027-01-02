@@ -1,6 +1,6 @@
 /* The physics library's collision queries describe a child shape as a body linked to its parent. The level's fixed body
-   uses a wrapper around its collision tree. This header has both records. The two classes at its end are collectors,
-   objects that a query reports to, for the nearest point. No query in the source uses them. */
+   normally uses a wrapper around its collision tree. This header has both records. No query in the source uses
+   the two collector classes at the end. */
 
 #ifndef PHYSLIB_WRAPPED_SHAPE_QUERIES_H
 #define PHYSLIB_WRAPPED_SHAPE_QUERIES_H
@@ -49,8 +49,7 @@ struct s_physlib_child_query_body : s_physlib_child_shape_key
 	}
 };
 
-/* Holds the distance to the nearest point of a search. It starts at the largest finite float, which
-   represents a search that has yet to find a point. */
+/* The distance starts at the largest finite float. */
 class c_physlib_nearest_point_collector
 {
 public:

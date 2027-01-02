@@ -8,7 +8,7 @@
 #include "new_hud_player_style.h"
 #include "local_player_lookup.h"
 
-/* Representations 1 and 3 are the same character in the two sets of player models.
+/* Representations 1 and 3 share the alternate HUD style.
    first_person_representation_for_game maps 1 to 3 in multiplayer. */
 enum
 {

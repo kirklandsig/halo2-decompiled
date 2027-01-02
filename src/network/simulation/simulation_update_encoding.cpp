@@ -212,7 +212,7 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 	s_player_action *result = action;
 	player_action_clear_before_decode(action);
 
-	// Angles, movement and trigger pressures are evenly spaced codes.
+	// Movement codes 30 and 31 both decode to 1.
 	result->buttons = bitstream_read_number(stream, k_long_bits);
 	result->flags = (word)bitstream_read_number(stream, k_action_flag_bits);
 	result->facing_yaw = action_decode_real(bitstream_read_number(stream, k_yaw_bits),
@@ -386,8 +386,8 @@ void player_action_encode(s_bitstream *stream, s_player_action *action)
 		stream_write_checked(stream, input->aimed_player_index & k_player_slot_mask, k_session_index_bits);
 }
 
-// Writes a tick update to a bit stream. Sends only the actions selected by the player mask and includes the machine
-// list only on change.
+// Writes a tick update to a bit stream. Sends only the actions selected by the player mask and includes the
+// machine list if flagged.
 // The player update count takes five bits despite space for 64 entries. The running flag and actor
 // controls stay local. See s_simulation_block_data for the tick layout.
 // @retail 0x87d00

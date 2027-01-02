@@ -3,7 +3,7 @@
 // physlib_component_sample_point_motion gives the velocity of a point that moves with a component's main body.
 // The walking code uses it for the object that carries a character.
 // physlib_get_contact_material gives the material index, friction and restitution for one side of a contact.
-// A swept shape covers the space its child crosses during a physics step.
+// A swept shape can extend along its body's motion for one step.
 
 #include "object_kinds.h"
 #include "physlib_shape_type_names.h"
@@ -110,7 +110,6 @@ struct s_entity_material_view
 void physlib_get_contact_material(c_material_shape *shape, c_physlib_entity_view const *entity,
 	real *friction, real *restitution, short *material)
 {
-	// Unwrap a swept shape to inspect its inner shape.
 	if (shape->type() == _physlib_shape_type_convex_sweep)
 	{
 		shape = shape->child;

@@ -246,7 +246,6 @@ void c_squad_settings_screen::update_tree()
 	long map_id;
 	bool has_map = session_lobby_get_map(&campaign_id, &map_id);
 
-	// The widget drops the previous setting's picture.
 	if (bitmap)
 	{
 		bitmap_widget_set_bitmap(bitmap, 0);
@@ -367,7 +366,7 @@ void c_squad_settings_screen::update_tree()
 		line = _text_squad_line_variant;
 		frame_index = _squad_picture_variant_rules;
 		break;
-	// The three lobby switches leave the line below the description empty.
+	// The three lobby switches use handle 0 for the bottom line.
 	case _squad_setting_switch_to_campaign:
 		name = _text_squad_name_campaign;
 		description = _text_squad_setting_campaign;
@@ -400,7 +399,6 @@ void c_squad_settings_screen::update_tree()
 		break;
 	}
 
-	/* Show them. A setting without a line of its own clears that text. */
 done:
 	if (name_text)
 	{
@@ -592,7 +590,7 @@ void __stdcall squad_settings_switch_to_campaign(c_squad_setting_list *list, s_w
 }
 
 // Switches to a custom game and closes the screen. If the last map or variant is unavailable,
-// the first multiplayer map or the default rules take its place.
+// it tries the first multiplayer map or the default rules.
 // @retail 0x2bba66
 void __stdcall squad_settings_select_custom_game(c_squad_setting_list *list)
 {

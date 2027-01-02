@@ -11,7 +11,6 @@
 /* _mm_movemask_ps puts the sign of the first lane in bit zero, including for negative zero. */
 enum { k_first_lane_sign_mask = 1 };
 
-/* Returns the dot product of the x, y and z components. */
 __forceinline float physlib_vector_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);

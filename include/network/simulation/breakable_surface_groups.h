@@ -38,7 +38,7 @@ bool __fastcall breakable_surface_matches_index(long instance_index, long surfac
 byte *__fastcall breakable_surface_intact_mask(long instance_index);
 
 /* Returns true if the intact bit is set or the bit number is NONE (-1).
-   Unbreakable surfaces use bit 255, which can belong to a later instance.
+   Rendering maps 255 to NONE. Bit 255 itself can belong to a later instance.
    Both versions test that bit if it falls within the table.
    Beyond the table, the PC assumes intact and the console still reads the bit. */
 long __fastcall breakable_surface_is_intact(long instance_index, long bit);

@@ -8,7 +8,7 @@
 #include "game_state_module_callbacks.h"
 #include "physlib_bsp_references.h"
 
-// Separate, optional tree used to find breakable surfaces, or null if the level has none.
+// The breakable-surface tree is built only when surface_tree_count is positive.
 c_physlib_reference_counted *g_physlib_bsp_surface_shape;
 
 /* Drops the references to the breakable-surface tree, if there is one, and to the level's fixed body, and

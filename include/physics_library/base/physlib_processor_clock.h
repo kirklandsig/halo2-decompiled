@@ -16,8 +16,8 @@ public:
 
 	virtual unsigned __int64 physlib_clock_get_ticks();
 
-	/* Returns the number of processor ticks per second. The first call measures and caches the rate
-	   using the lowest ratio of processor ticks to performance counter ticks in ten trials. */
+	/* Caches processor ticks per second on first use. It takes the lowest ratio of
+	   processor ticks to performance counter ticks in ten trials, capped at 1,000,000. */
 	virtual unsigned __int64 physlib_clock_get_ticks_per_second();
 };
 

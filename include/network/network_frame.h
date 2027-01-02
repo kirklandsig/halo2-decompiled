@@ -25,8 +25,8 @@ void __stdcall network_link_on_transport_startup(long unused);
 void __stdcall network_link_on_transport_shutdown(long unused);
 
 /* Run the three sessions and the observer and send their traffic at the same timestamp.
-   Do nothing if the network is stopped. The distributed host flushes changed entities before
-   the connections send. */
+   Do nothing if the network is stopped. In play the distributed host flushes changes
+   before sending unless halted. */
 void __fastcall network_send_frame_updates(void);
 
 /* Update the transport and, while the network is running, searches, voice and online tasks. Those share a

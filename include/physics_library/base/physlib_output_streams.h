@@ -1,7 +1,6 @@
 /* The standard text streams of the physics library, as the tree queries use them.
    A tree query runs the commands stored in a search tree. If it does not know a command, it reports the
-   number of the command to the first stream. It flushes the stream immediately because it then stops the
-   game with a null write. */
+   number of the command to the first stream. It then flushes the stream and writes to a null pointer. */
 
 #ifndef PHYSLIB_OUTPUT_STREAMS_H
 #define PHYSLIB_OUTPUT_STREAMS_H
@@ -27,7 +26,7 @@ struct c_physlib_text_stream_flush_view
 	c_physlib_flushable_stream *destination;
 
 	/* Asks the stream's destination to flush pending output.
-	   The buffered writer supplies no return value, so callers ignore the result. */
+	   The standard debug writer's flush does nothing. Callers ignore the result. */
 	long physlib_text_stream_flush_target();
 };
 

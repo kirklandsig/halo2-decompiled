@@ -10,10 +10,10 @@
 #include "physlib_step_timing.h"
 #include "layout_checks.h"
 
-/* Advance the physics world one tick and request late updates for objects whose bodies may have moved.
+/* Advance one tick and request late updates for objects with components in the world.
    Do nothing if the world does not exist. Include bodies on active islands and bodies that fell asleep
    during the step and are still asleep. A body without an island counts as asleep.
-   Only components in the world receive updates. */
+   Only active root objects get the update flag. */
 void __fastcall physlib_world_step();
 
 // The solver's timing for one step, which the world keeps in solver_timing. Each iteration advances an equal

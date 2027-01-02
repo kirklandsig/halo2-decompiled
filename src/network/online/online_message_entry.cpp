@@ -20,7 +20,7 @@ const char *online_message_get_sender(s_online_message_entry *entry)
 }
 
 // Fills the game's record of a message from the service's summary. The nine low flags are copied as they are,
-// and the type of the message becomes a flag as well.
+// and each known type has a flag of its own.
 // @retail 0x8ebd0
 void online_message_entry_from_summary(s_online_message_service_summary *source, s_online_message_entry *entry)
 {

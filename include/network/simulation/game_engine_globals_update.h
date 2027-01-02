@@ -46,7 +46,7 @@ struct s_game_engine_globals_update
 	word participating_teams;
 	short team_designators[s_game_engine_globals::k_team_designator_count];  /* team at each base, or NONE */
 	byte round_state;  /* e_match_round_state */
-	bool game_finished;  /* Receiving this field starts the finish countdown even when its value is false. */
+	bool game_finished;  /* Even false starts the countdown unless it has already started. */
 	short current_round;  /* zero-based */
 	short round_timer;    /* seconds remaining, or elapsed in an untimed round. NONE is sent as zero. */
 };

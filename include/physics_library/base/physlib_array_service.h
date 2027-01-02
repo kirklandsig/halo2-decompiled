@@ -1,4 +1,4 @@
-/* A reference-counted physics service keeps a growable list of eight-byte entries. */
+/* A reference-counted physics service holds a list of eight-byte entries. */
 
 #ifndef PHYSLIB_ARRAY_SERVICE_H
 #define PHYSLIB_ARRAY_SERVICE_H

@@ -172,7 +172,7 @@ s_profile_list_cached_entry *c_profile_select_screen::profile_select_get_current
 	return result;
 }
 
-// Shows a profile's name, colors and emblem in its item, or the text of the row for a new profile.
+// Shows a cached profile's name, colors and emblem, or the text of the row for a new profile.
 // @retail 0x24a09b
 void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -384,15 +384,14 @@ bool __stdcall online_find_automatic_signin_user(long controller, XONLINE_USER *
 bool online_user_requires_passcode(XONLINE_USER const *user);
 
 // Acts on the row that the player chose. The row for a new profile asks for a name. A saved profile opens its
-// actions in edit mode and signs in otherwise. Online sign-in may require an account or passcode and stops if the
-// network is down. A profile that cannot be read can be deleted.
+// actions in edit mode and starts sign-in otherwise. Online sign-in requires transport and may need an account
+// or passcode. A profile that cannot be read can be deleted.
 // @retail 0x24a30e
 void c_profile_selection_list_base::profile_list_on_selection(s_widget_event_header **controller, long *datum_index)
 {
 	s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(data, *datum_index);
 	if (datum)
 	{
-		/* the row for a new profile */
 		if (datum->file_index == NONE)
 		{
 			if (profile_list_prompt_new_name((*controller)->controller_index) && !is_edit_mode)
@@ -511,7 +510,7 @@ void profile_list_focus_preferred(c_profile_selection_list_base *profile_selecti
 	}
 }
 
-// Restores the focus of the screen, then focuses the profile remembered for the controller.
+// Restores screen focus, then selects the controller's preferred profile if listed.
 // @retail 0x24a80d
 void c_profile_select_screen::restore_focus(s_screen_focus *focus)
 {
@@ -565,7 +564,6 @@ void c_profile_select_screen::update_tree()
 	widget_populate_item_groups(&item_contents, this, 1);
 	set_child_visible(_ui_widget_label, _profile_hidden_label, false);
 
-	/* the thumbstick layout */
 	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, _profile_stick_layout_label, false);
 	if (text)
 	{
@@ -595,7 +593,6 @@ void c_profile_select_screen::update_tree()
 		text->is_visible = true;
 	}
 
-	/* the button layout */
 	text = (c_label_widget_base *)find_child(_ui_widget_label, _profile_button_layout_label, false);
 	if (text)
 	{
@@ -632,7 +629,6 @@ void c_profile_select_screen::update_tree()
 	{
 		if (!is_new_entry)
 		{
-			// Both progress queries take the file view of the cached menu settings.
 			long map_id, unused_difficulty;
 			player_profile_get_furthest_level((s_player_profile *)&entry->settings, &map_id, &unused_difficulty);
 			if (map_id != level_last_campaign_map(k_main_campaign_id))

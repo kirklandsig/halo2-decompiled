@@ -59,7 +59,7 @@ public:
 		k_no_contact_exclusion = 0xff
 	};
 
-	/* Only type() is called through this view. The placeholders follow the order in c_physlib_object_base. */
+	/* Only type() is called virtually here. The placeholders follow the order in c_physlib_object_base. */
 	virtual void unused_destructor() = 0;
 	virtual void unused_copy_name() = 0;
 	virtual void unused_set_name() = 0;
@@ -111,7 +111,7 @@ static __forceinline u_shape_user_data contact_shape_word_get(c_contact_shape_vi
 
 /* Returns true if the body's shape has a material with a contact_exclusion_code other than 0xff. Position
    tests skip these shapes. Vehicle ground queries skip them only if the hit body has a component.
-   Structure shapes and values from 0 through 16 have no material pointer and give false. */
+   Surface shapes and user data values 0 through 16 give false. */
 static __forceinline bool contact_shape_has_contact_exclusion(s_contact_body_view const *body)
 {
 	if (body->get_shape()->type() == _physlib_shape_type_surface)

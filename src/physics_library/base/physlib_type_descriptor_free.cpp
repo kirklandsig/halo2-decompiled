@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Returns the memory of a type descriptor to the allocator if its construction fails.
+// Returns the memory of a type descriptor to the allocator.
 // It does the work of the operator delete that PHYSLIB_REFERENCED_NEW (physlib_referenced_objects.h) gives the
 // class. No file calls it by name.
 #include "physlib_type_descriptor.h"

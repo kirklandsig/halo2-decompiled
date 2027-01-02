@@ -5,7 +5,7 @@
    - the message stream carries messages in fragments
    - the connection's own client checks whether both ends expect all clients to take part
    - a distributed simulation view attaches its client when it opens the channel, and that client
-     takes part once the view is established
+     writes once the view is established
    If the session observer owns the connection, it decides when to send and how large a packet can be.
 
    Start at link_connection_update, at the end. It runs the handshake, closes the connection on a
@@ -313,8 +313,8 @@ long link_connection_send_capacity(s_link_connection *connection)
 }
 
 /* Queues the initiator's connection request when it is due or closes the connection if the
-   handshake times out. The configured interval sets the next retry time. The test against
-   retry_count never ends the retries, because sending a request does not increment handshake_count. */
+   handshake times out. A positive retry_count allows retries at the configured interval until
+   timeout because sending a request never increments handshake_count. */
 // @retail 0x890b0
 void link_connection_update_handshake(s_link_connection *connection)
 {
@@ -389,8 +389,8 @@ void link_connection_establish(s_link_connection *connection, long remote_sequen
 
 /* A client is a part of the game that puts data into the connection's packets. It writes its part of a packet
    and reads the part that its counterpart at the other end wrote. Clients write and read in the same order.
-   Until the view is established, only clients with the packet flag take part. All that take part reserve space
-   before any of them writes.
+   Until the view is established, only clients with the packet flag read and write. All writers reserve space
+   before the first writes.
    The two streams, the connection's own client and the view's client declare these methods in the same order
    in classes of their own. The connection casts them to this class to call them. */
 class c_connection_client
@@ -678,8 +678,8 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 	if (!out_of_band)
 		stream_begin_reading(stream);
 
-	// Once the view is established every client takes part. The connection's own client compares this choice
-	// with the sender's, which it finds in the packet.
+	// An established view enables all readers. On a mismatch with the sender, the connection's own
+	// client skips the rest of the packet.
 	dword required_flags;
 	if (connection->callback && connection->callback->is_established)
 	{
@@ -817,8 +817,8 @@ static inline void connection_add_handler(s_link_connection *connection, dword c
 }
 
 /* Prepares a free connection slot and returns true if it acquires all requested streams.
-   Failure releases any slots already claimed. The requested streams and then the connection's own client
-   become its handlers. A simulation view can attach later, and its clients follow these. */
+   Failure releases any slots already claimed. The optional connection client follows the requested
+   streams. A simulation view can attach later, and its clients follow these. */
 // @retail 0x88110
 bool link_connection_initialize(s_link_connection *connection, long id, dword flags, c_packet_link *packet_link,
 	void *out_of_band_gateway, c_session_message_dispatcher *message_dispatcher, s_connection_config const *config)
@@ -980,9 +980,8 @@ static __forceinline void packet_stream_write_value(s_bitstream *stream, dword v
 }
 
 /* Builds a packet from the clients' data and asks the link to send it with any voice data.
-   On entry, stream->size_in_bytes is the most that the packet can hold. pad fills the space that the clients
-   leave with zero bits. The observer asks for this to measure what the connection can carry, even when there
-   is little to send.
+   On entry, stream->size_in_bytes limits the payload. pad fills spare space with zeros if the flag, count
+   and at least one padding bit fit. The observer uses padding to measure what the connection can carry.
    Nothing is sent if a reliable packet gets no sequence number, if the clients reserve more than the packet
    holds or if one of them writes into the space reserved for those after it.
    The optional outputs give the estimated wire bytes including overhead, the aligned payload bytes and the
@@ -1109,7 +1108,7 @@ done:
 // @retail 0x883c0
 void __stdcall link_connection_update(s_link_connection *connection)
 {
-	// The initiator repeats its request until the peer replies or connect_timeout runs out. A connection with
+	// With retries enabled the initiator keeps trying until a reply or connect_timeout. A connection with
 	// a message stream then has establish_timeout to get a packet acknowledged. Without that stream it is
 	// established as soon as the peer replies.
 	if (connection->state == _link_connection_state_connecting && connection->initiator)
@@ -1185,7 +1184,6 @@ void __stdcall link_connection_update(s_link_connection *connection)
 			voice_size = 0;
 		}
 
-		// Build one packet with the selected capacity.
 		if (send)
 		{
 			byte payload[k_packet_payload_buffer_bytes];

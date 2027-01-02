@@ -7,8 +7,8 @@
 #include "physlib_reference.h"
 #include "physlib_service_replacement.h"
 
-// Releases one reference and deletes the stream at zero. A stream in the loaded map's tag memory
-// keeps one reference instead.
+// Delete the stream at zero. For addresses from the tag memory base through base + size,
+// restore one reference instead.
 static void release_stream_reference(c_physlib_referenced_object *stream)
 {
 	--stream->reference_count;

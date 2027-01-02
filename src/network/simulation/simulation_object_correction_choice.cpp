@@ -89,8 +89,8 @@ long __stdcall simulation_object_choose_correction(long object_index, long motio
 	if (position)
 	{
 		real small_limit = k_small_error;
-		// Allow more drift for a biped that cannot be steered: one that is dead on the ground, plays a death animation
-		// or was hit in a lethal region.
+		// Allow more drift for a death animation or a lethal region hit. Body depletion alone counts
+		// when biped_is_airborne returns false.
 		if (biped_skips_steering(object_index))
 		{
 			s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(object_index);

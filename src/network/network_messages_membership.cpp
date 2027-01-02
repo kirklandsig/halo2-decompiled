@@ -186,7 +186,6 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 		valid = false;
 	else
 	{
-		// The changes of the members.
 		for (i = 0; i < message->member_change_count; i++)
 		{
 			s_membership_member_change *member_change = &message->member_changes[i];
@@ -294,7 +293,6 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			}
 		}
 
-		// The changes of the players.
 		for (i = 0; i < message->player_change_count; i++)
 		{
 			s_membership_player_change *player_change = &message->player_changes[i];

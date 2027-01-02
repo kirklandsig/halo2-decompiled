@@ -34,13 +34,13 @@ enum
    its first body is above the first limit. */
 enum { k_maximum_low_body_level = 1, k_minimum_high_body_level = 5 };
 
-/* Bits of s_physics_rigid_body::flags. Bit 0 has no known meaning.
+/* Bits of s_physics_rigid_body::flags. The bit 0 test goes unused.
    Bit 1, k_rigid_body_override_layer_bit in physlib_component_body_creation.cpp, counts on the first body of a group.
    It forces the group onto the override layer (2), which ignores the biped, vehicle, crate, machine and creature
    layers. It still allows collisions with the fixed layer.
    Bit 4, k_physics_body_carrier_motion_flag in moving_platforms.cpp, marks the body whose motion carries riders. */
 #define k_rigid_body_without_impacts_bit 2
-/* Lets vehicles and movable machines pass through objects on the fixed collision layer, also the level itself. */
+/* Lets nonfixed vehicles and movable machines pass through the fixed layer, including the level. */
 #define k_rigid_body_no_level_collision_flag 8
 #define k_rigid_body_has_replacement_flag 0x20 /* see s_physics_rigid_body::replacement */
 

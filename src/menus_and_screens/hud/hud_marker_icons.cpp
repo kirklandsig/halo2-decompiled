@@ -11,7 +11,7 @@
 #include "new_hud_state_and_layouts.h"
 
 // Draws the marker's icons and returns the number eligible for drawing so the border can fit them.
-// The count includes icons with the required sequences even if the second pass cannot find a bitmap.
+// An icon can count even if the selected sequence index is out of range.
 // Only icons sent to the renderer take a position.
 // @retail 0x24ecae
 long __stdcall hud_marker_draw_icons(s_hud_marker const *marker, s_hud_marker_placement const *placement,

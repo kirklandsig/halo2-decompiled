@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The overlap collector flags the first body pair so the query can stop early.
+// The overlap collector sets its stop flag on any pair.
 // The bounding volume agent reads the flag after the query.
 
 #include "physlib_bounding_volume_agents.h"

@@ -31,7 +31,7 @@ enum
 #define k_arrow_alpha_scale 255.0f
 
 // The UI clock in milliseconds, which drives the widget animations. This file only defines it.
-// In the PC version the clock is a field of the window manager (window_manager_variables.h).
+// With GAME_BUILD the clock is a field of the window manager (window_manager_variables.h).
 CONSOLE_ONLY(dword g_window_manager_time_ms;)
 
 /* Makes the rows children of the list and gives them the list's user flags, which have one bit for each controller. */
@@ -236,7 +236,7 @@ bool c_widget::widget_has_overlying_window()
 }
 
 /* Handles list input and returns true if the list or a parent handles the event.
-   Up and down move the selection. A and Start activate the focused row when no window is in front.
+   Up and down move the selection. A and Start activate the focused row unless a window blocks it.
    They count as handled even without a focused row. The handlers get the focused row's record index,
    which can be NONE. Other events go to the parent. */
 // @retail 0x24c024

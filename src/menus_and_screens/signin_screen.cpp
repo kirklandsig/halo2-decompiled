@@ -62,8 +62,8 @@ public:
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	/* An e_signin_mode. Campaign and split screen start a session. System link opens the squad browser and Xbox Live
-	   its menu. To join by invitation a player must be on Xbox Live. */
+	/* An e_signin_mode. Campaign and split screen try to host. System link opens the squad browser and Xbox Live
+	   its menu. An invite checks the console's Xbox Live sign-in. */
 	long mode;
 };
 
@@ -117,7 +117,7 @@ void c_4way_signin_screen::update_tree()
 				item->appearance[word_index] = appearance[word_index];
 			}
 			item->flags |= k_widget_item_has_text_flag;
-			// The groups read this name after the local profile goes out of scope, as in the original.
+			// Groups that show this name read it after the local profile goes out of scope.
 			item->display_text = (long)profile.name_words;
 		}
 		/* The widgets of this controller. Labels, models and bitmaps are each numbered on their own. */

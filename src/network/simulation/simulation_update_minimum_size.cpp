@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Estimates the bits that the smallest waiting part of an update takes, for the state of a multiplayer match and
    for the state that all objects share. The network code gets this size together with the relevance of the update.
-   An update sends only the groups of fields that changed. It carries a presence bit for every group, which tells
-   the reader whether that group follows. */
+   An update carries a presence bit for every group, which tells the reader whether that group follows. */
 
 #include "base_definitions.h"
 #include "globals.h"

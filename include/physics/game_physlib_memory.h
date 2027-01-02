@@ -1,4 +1,4 @@
-/* The physics library uses a fixed pool at startup. During play it tries the main pool, then AI
+/* The physics library uses a fixed pool at startup. Otherwise it tries the main pool, then AI
    scratch space, then physical memory borrowed from the texture cache. */
 
 #ifndef GAME_PHYSLIB_MEMORY_H

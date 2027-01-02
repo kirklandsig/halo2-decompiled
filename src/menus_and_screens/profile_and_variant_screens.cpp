@@ -296,14 +296,12 @@ long c_campaign_level_handles_list::get_item_count()
 	return NUMBEROF(items);
 }
 
-// Returns the number of row widgets available for game types.
 // @retail 0x2c55f4
 long c_game_engine_variant_category_list::get_item_count()
 {
 	return NUMBEROF(items);
 }
 
-// Returns the number of row widgets available for message actions.
 // @retail 0x2c6a7d
 long c_xbox_live_message_list::get_item_count()
 {
@@ -390,7 +388,6 @@ void c_variant_category_options_list::attach_items()
 // @retail 0x2c7b29 deleting c_variant_category_options_list
 // @retail 0x2c7b47 destructor c_variant_category_options_list
 
-// Returns the number of rows available for the settings of one category.
 // @retail 0x2c7a9b
 long c_variant_category_options_list::get_item_count()
 {
@@ -448,7 +445,7 @@ class c_xbox_live_message_display_screen : public c_screen_with_menu
 public:
 	c_xbox_live_message_display_screen(long channel, long window_slot, word user_flags);
 
-	/* Requests a stop for nonempty voice mail, closes message tasks and requests the saved port mode. */
+	/* Requests a stop for nonempty voice mail, requests the saved port mode and closes message tasks. */
 	virtual void dispose();
 	/* Updates the message and voice meter. On return, waits for the window to clear
 	   on lower channels before opening the player's action menu. */
@@ -631,8 +628,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 		}
 		else
 		{
-			// Only a personal message can be answered. The flags for types 5, 6 and 7 are Xbox Live's message types
-			// whose meaning is unknown. Such messages have titles of their own and no Reply.
+			// Only a personal message can be answered. Types 5, 6 and 7 have titles of their own and no Reply.
 			if (!TEST_FIELD_BIT(this->message->flag_bits.is_type_5) &&
 				!TEST_FIELD_BIT(this->message->flag_bits.is_type_6) &&
 				!TEST_FIELD_BIT(this->message->flag_bits.is_type_7) &&
@@ -824,7 +820,6 @@ void c_xbox_live_message_display_screen::dispose()
 	c_ui_widget::dispose();
 }
 
-// Returns the loader that reopens the message screen.
 // @retail 0x2c6a9f
 screen_load_proc c_xbox_live_message_display_screen::get_load_proc()
 {
@@ -837,8 +832,8 @@ bool online_message_download_get_results(long task_index, DWORD *received_size, 
    into the time label (user_interface_text_parser.cpp). See config/globals.csv for its address. */
 #define g_online_message_local_time g_window_manager.message_local_time
 
-/* Message screen labels. Service types 5 through 7 have unknown meanings, distinct titles
-   and no reply. All three use the general substitute for empty text. */
+/* Message screen labels. Service types 5 through 7 have distinct titles and no reply.
+   All three use the general substitute for empty text. */
 enum
 {
 	_text_message_title_friend_request = 0x1d0002cc,
@@ -875,7 +870,6 @@ void c_xbox_live_message_display_screen::update_details()
 	c_label_widget_base *voice_text = (c_label_widget_base *)find_child(_ui_widget_label, _message_voice_label, false);
 
 	read_details();
-	// the text
 	if (text)
 	{
 		if (message_text[0] == 0)
@@ -911,7 +905,6 @@ void c_xbox_live_message_display_screen::update_details()
 			text->widget_get_text()->set_text(message_text);
 		}
 	}
-	// the time it was sent
 	if (time_text)
 	{
 		s_online_message_view *message = list.message;
@@ -1312,7 +1305,7 @@ bool c_xbox_live_message_list::on_event(s_widget_event *event)
 
 #define k_longest_voice_mail_milliseconds 15000.0f
 
-// Updates the message and voice mail display or returns to the menu of actions for the selected player (the Y menu).
+// Updates the message and voice mail display or opens the selected player's actions for the source menu.
 // Before it opens that menu, the screen waits for the same window to be free on every lower channel.
 // The mode for any player opens the actions for a recent one. Only an unknown mode gets the default actions.
 // @retail 0x2c7410
@@ -1743,7 +1736,7 @@ static __forceinline void open_game_engine_settings(long variant_engine, s_widge
 
 // Tries to apply the chosen value and starts closing the picker.
 // Only the lobby leader can request a session variant change. The host applies it.
-// The picker reopens the game type's rules even if the session request fails.
+// Reopens a recognized game type's rules even if the session request fails.
 // @retail 0x2c8159
 void c_variant_parameter_setting_list::handle_item(s_widget_event_header **controller, long *item)
 {
@@ -1767,7 +1760,6 @@ void c_variant_parameter_setting_list::handle_item(s_widget_event_header **contr
 	get_screen()->start_animation(_widget_animation_close);
 }
 
-// Creates the screen for choosing a single setting's value.
 // @retail 0x2c8252
 c_variant_parameter_setting_screen::c_variant_parameter_setting_screen(long channel, long window_slot,
 	word user_flags) :
@@ -2108,28 +2100,24 @@ c_ui_screen *player_color_screen_create(s_screen_parameters *parameters, long in
 	return screen;
 }
 
-// Creates the screen that chooses the first of the four player colors.
 // @retail 0x2c8998
 c_ui_screen *__stdcall player_color_screen_load_first(s_screen_parameters *parameters)
 {
 	return player_color_screen_create(parameters, _player_color_first);
 }
 
-// Creates the screen that chooses the second of the four player colors.
 // @retail 0x2c89a8
 c_ui_screen *__stdcall player_color_screen_load_second(s_screen_parameters *parameters)
 {
 	return player_color_screen_create(parameters, _player_color_second);
 }
 
-// Creates the screen that chooses the third of the four player colors.
 // @retail 0x2c89b9
 c_ui_screen *__stdcall player_color_screen_load_third(s_screen_parameters *parameters)
 {
 	return player_color_screen_create(parameters, _player_color_third);
 }
 
-// Creates the screen that chooses the fourth of the four player colors.
 // @retail 0x2c89ca
 c_ui_screen *__stdcall player_color_screen_load_fourth(s_screen_parameters *parameters)
 {
@@ -2145,7 +2133,6 @@ c_player_color_screen::c_player_color_screen(long channel, long window_slot, wor
 	list.color_slot_index = _player_color_first;
 }
 
-// Returns the loader for the color slot being edited.
 // @retail 0x2c8a6f
 screen_load_proc c_player_color_screen::get_load_proc()
 {
@@ -2201,7 +2188,6 @@ c_player_model_screen::c_player_model_screen(long channel, long window_slot, wor
 {
 }
 
-// Returns the loader for the model picker.
 // @retail 0x2c8aff
 screen_load_proc c_player_model_screen::get_load_proc()
 {
@@ -2320,7 +2306,7 @@ void c_xbox_live_appear_offline_list::bind_item_row(c_ui_widget *widget, long un
 // For the controller's profile, tries to save changed or unsaved settings if the profile has a file index.
 // An existing edit of that profile resumes even if no save is needed. The save can run synchronously if the
 // background write cannot start.
-// With no file index, uses a temporary edit. Another profile's edit stays open and unsaved.
+// If the edit index is NONE, uses a temporary edit. Another profile's edit stays open.
 // @retail 0x2c5c63
 void c_xbox_live_appear_offline_list::handle_item(s_widget_event_header **controller, long *item)
 {
@@ -2368,7 +2354,6 @@ void c_xbox_live_appear_offline_list::handle_item(s_widget_event_header **contro
 // @retail 0x230573 deleting c_xbox_live_appear_offline_list
 // @retail 0x1474b2 destructor c_xbox_live_appear_offline_list
 
-// Creates the list of controller settings.
 // @retail 0x2c84b8
 c_controller_settings_edit_list::c_controller_settings_edit_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -2516,8 +2501,8 @@ void c_multiplayer_settings_edit_list::handle_item(s_widget_event_header **contr
 // @retail 0x2b783c destructor c_multiplayer_settings_edit_list
 
 /* ---- the settings edit lists ----
-   Each choice changes the profile and asks to go back. If the list has saves_on_selection and it is set, the choice
-   also requests a save. The last two lists, subtitles and emblems, do not have it.
+   Each choice changes the profile and asks to go back. With saves_on_selection set and a file index, it also
+   tries to save. The last two lists, subtitles and emblems, lack the flag.
    A voice mask or voice output also applies to the choosing controller when voice is available. The voice engine
    can reject a mask. */
 
@@ -2681,7 +2666,6 @@ void c_voice_through_tv_list::handle_item(s_widget_event_header **controller, lo
 	window_manager_go_back(get_screen_channel(), get_screen_window_slot());
 }
 
-// Creates the list of thumbstick layouts.
 // @retail 0x2c602e
 c_thumbstick_settings_edit_list::c_thumbstick_settings_edit_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -3393,8 +3377,8 @@ void c_custom_game_maps_list::bind_item_row(c_ui_widget *widget, long unused)
 enum { _screen_after_variant_map_choice = 0xb4 };
 
 // Requests a change to the squad's map and starts closing even if the request fails. NONE does nothing.
-// After a variant choice, the menu instead searches its history for the nonexistent screen 0xb4.
-// The list then stays open and the map stays unchanged.
+// After a variant choice, the menu searches its history for screen 0xb4 without changing the map.
+// If the search fails, the list stays open.
 // @retail 0x2c9b17
 void c_custom_game_maps_list::handle_item(s_widget_event_header **controller, long *item)
 {
@@ -3433,7 +3417,7 @@ c_difficulty_list::c_difficulty_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* Focuses the saved squad or solo difficulty, defaulting to Normal. */
+/* Focuses the saved difficulty, clamped to Easy through Legendary. */
 // @retail 0x2c9cad
 void c_difficulty_list::initialize()
 {
@@ -3552,7 +3536,6 @@ void c_choose_player_color_list::handle_item(s_widget_event_header **controller,
 	window_manager_go_back(get_screen_channel(), get_screen_window_slot());
 }
 
-/* The player chooses between two models. */
 enum { k_model_choice_count = 2 };
 
 // Creates the two model choices for the player's profile.
@@ -3695,8 +3678,8 @@ void c_campaign_level_handles_list::bind_item_row(c_ui_widget *widget, long unus
 /* Sets the campaign level and requests its map without waiting for the disk copy. Then the squad's list closes,
    and solo play goes on to the choice of difficulty.
    Before that, both try to reserve a save file for a lone signed-in player with a profile file. A failure shows
-   a dialog and preserves any earlier reservation. Without a reservation, solo play stops before it sets the level.
-   The squad goes on without one. */
+   a dialog and leaves the reservation flag unchanged. Solo play sets the level only with that flag set.
+   The squad goes on either way. */
 // @retail 0x2c509c
 void c_campaign_level_handles_list::handle_item(s_widget_event_header **controller, long *item)
 {

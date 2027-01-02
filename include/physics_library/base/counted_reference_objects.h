@@ -15,7 +15,7 @@ enum
 };
 
 /* The base of the reference counted objects in this file.
-   The physics allocator records the block size in bytes. Each new object starts with one reference.
+   For heap objects the caller saves the byte size. Each new object starts with one reference.
    c_physlib_counted_object_base in physlib_object_base.h has the same fields but leaves the count to the caller. */
 class c_sized_reference
 {
@@ -45,7 +45,7 @@ public:
 	/* Registers a copy of the object's name. A null name removes the entry. */
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor();
-	/* Ignores the request because this base has no additional references to report. */
+	/* Ignores requests to add a referenced object. */
 	virtual void add_referenced_object(dword unused);
 };
 

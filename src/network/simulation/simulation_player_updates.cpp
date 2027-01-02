@@ -66,7 +66,6 @@ bool simulation_player_remove_if_left(const s_simulation_player_identity *identi
 	return result;
 }
 
-// Empties the watcher's slots.
 // @retail 0x84a90
 void simulation_player_collection_clear(s_simulation_player_collection *collection)
 {
@@ -142,7 +141,6 @@ void simulation_player_collection_build(s_simulation_player_collection *collecti
 	}
 }
 
-// Applies one change of a player to the watcher's collection.
 // @retail 0x84c90
 void simulation_player_collection_apply_update(s_simulation_player_collection *collection, const s_simulation_player_update *update)
 {
@@ -221,8 +219,8 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 }
 
 /* Fills update with a swap of two slots, either of which may be empty, and applies it to the collection. An empty slot
-   has an all-zero key in the update. The caller puts the update in the tick, so that the game makes the same swap.
-   Machine, controls and settings stay with each slot. */
+   has an all-zero key in the update. The watcher keeps machine, controls and settings with each slot.
+   The game moves the records and gives them new identifiers. */
 // @retail 0x84e90
 void simulation_player_collection_swap(s_simulation_player_collection *collection, long player_index,
 	s_simulation_player_update *update, long other_index)
@@ -331,7 +329,7 @@ bool __stdcall simulation_player_set_configuration(const s_simulation_player_upd
 	return result;
 }
 
-/* What player_create and player_rejoin take: an s_session_player, under the same names, but with its properties as one
+/* Both player_create and player_rejoin take an s_session_player. This view groups its properties in one
    configuration block that the simulation copies whole. Keep this view packed because the stack alignment decides how the
    record is cleared. */
 #pragma pack(push, 1)
@@ -342,7 +340,7 @@ struct s_player_creation_record
 	short index; /* user slot on the machine, 0 to 3 or NONE */
 	long controller; /* controller on the machine, 0 to 3 or NONE */
 	s_machine_address machine;
-	t_player_key id; /* the player's key */
+	t_player_key id;
 	byte unknown1a[2];
 	union
 	{
@@ -406,7 +404,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 		return result;
 	if (!update->has_left_game)
 	{
-		// The global is named for the start of the record it points to, which also lists the machines in the game.
+		// g_local_player_assignments points to the start of s_players_globals, which also lists the machines.
 		const s_players_globals *game_players = (const s_players_globals *)g_local_player_assignments;
 		dword mask = game_players->machine_valid_mask;
 		s_machine_address machines[k_player_machine_count];

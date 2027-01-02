@@ -45,8 +45,8 @@ long g_saved_variant_delete_index;
 /* The list holds every saved and every built-in variant there can be. */
 CHECK_LAYOUT(k_listed_variant_limit == (long)k_saved_game_location_count + (long)k_saved_game_builtin_file_count);
 
-/* The texts of the screen, as string handles (string_handles.h). The numbers left out in the two groups are those of
-   race and headhunter, which this screen does not show. The names are in capital letters. */
+/* The texts of the screen, as string handles (string_handles.h). Race and headhunter use
+   Juggernaut's name and description. */
 enum
 {
 	_text_new_variant = 0x120001db,
@@ -272,7 +272,7 @@ c_saved_variant_menu::c_saved_variant_menu(word user_flags) :
 }
 
 // Fills the list and commits pending edits to a user variant. When the choice is for the
-// lobby, the variant chosen last gets the focus.
+// lobby, it selects the last choice if listed.
 // @retail 0x2c9f73
 void c_saved_variant_menu::initialize()
 {
@@ -352,7 +352,7 @@ void c_saved_variant_menu::bind_item_row(c_ui_widget *item, long unused)
 	}
 }
 
-// Fills the list again when the editing of a variant has ended, or when the player confirms deletion of an unreadable one.
+// Refills when an edit ends or the player confirms deletion after a failed load.
 // @retail 0x2ca091
 void c_saved_variant_menu::update_tree()
 {
@@ -374,7 +374,7 @@ void c_saved_variant_menu::fill_and_select_first()
 	select_datum(record_pool_next_used(data, NONE));
 }
 
-// Fills the list again and keeps the focus on the same row number, or on the last row if the list shrank.
+// Refills the list and keeps the same position, or selects the last entry if that position is gone.
 // A missing focus (NONE) becomes 0xffff after masking, so it too selects the last row if the rebuilt list has any rows.
 // @retail 0x2ca244
 void c_saved_variant_menu::fill_and_keep_focus()
@@ -953,7 +953,6 @@ void c_custom_game_profile_screen::update_tree()
 		bitmap->is_visible = true;
 	}
 
-	// the game type
 	switch (game_type)
 	{
 	case _saved_game_type_assault:
@@ -1058,7 +1057,6 @@ void c_custom_game_profile_screen::update_tree()
 		break;
 	}
 
-	// the variant with the focus
 	update_variant_info();
 	// The list can now refresh after an edit or deletion.
 	c_ui_widget::update_tree();

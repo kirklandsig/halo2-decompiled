@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Updates the contacts of a wrapped collection and a sphere when the collection is the first body.
-// The sphere welder is the agent that filters out duplicate contacts between neighboring shapes.
+// The sphere welder drops shallow edge and vertex hits covered by another contact.
 // Its update takes the sphere as the first body, so this function swaps the two bodies
 // and restores the normals to the caller's orientation.
 #include "physlib_agent_queries.h"

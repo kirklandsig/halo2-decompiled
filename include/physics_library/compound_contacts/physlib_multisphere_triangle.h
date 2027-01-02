@@ -2,7 +2,7 @@
    for each sphere and cache the triangle's barycentric terms, the edge and area measures that turn a point
    into weights for the three corners. The overlap query reports the pair once on the first overlap.
    The closest point query reports one point per sphere below tolerance. Contact updates append
-   accepted points to a list shared by all pairs. */
+   accepted points to the caller's contact list. */
 
 #ifndef PHYSLIB_MULTISPHERE_TRIANGLE_H
 #define PHYSLIB_MULTISPHERE_TRIANGLE_H

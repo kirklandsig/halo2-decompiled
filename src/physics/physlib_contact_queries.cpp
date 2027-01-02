@@ -156,7 +156,7 @@ public:
 	virtual void query_closest_points(c_query_collector *collector) {}
 };
 
-// Finds the nearest ground contact for each vehicle sphere. The upward component of the
+// Finds the nearest ground contact for each result slot. The upward component of the
 // contact normal must exceed the slope threshold in minimum_normal_z.
 // @retail 0x1821d0
 void __stdcall physlib_component_query_ground_contacts(long component_index, real minimum_normal_z,
@@ -303,7 +303,7 @@ struct s_distance_query_collector
 	s_physlib_stored_contact contacts[k_distance_query_inline_contact_count];
 };
 
-// Defined in network_voice.cpp. The voice engine needs the same floating point modes.
+// Defined in network_voice.cpp. The voice engine uses the same exception masks.
 void fpu_mask_exceptions();
 
 // Projects the point on B along the contact normal to recover the point on A.
@@ -463,7 +463,7 @@ PRIVATE inline void vector3f_assign_from(vector3f *result, vector3f const *vecto
 	vector3f_assign(result, vector->i, vector->j, vector->k);
 }
 
-/* Keeps the nearest eligible rigid body contact for each sphere. The sphere radius
+/* Keeps the nearest eligible rigid body contact per slot. The sphere radius
    converts the signed separation into a distance from the center.
    A closer candidate can change the material, surface velocity or plane normal even
    if it fails the plane or slope test. An accepted contact supplies its own normal. */

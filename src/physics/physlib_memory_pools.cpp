@@ -20,7 +20,7 @@
 #include "ai.h"
 #include "physlib_overflow_usage.h"
 
-/* physlib_physical_pool_get updates the cache inline after each of the first 90 failures at each size. */
+/* With cache pages available, the first 90 failed loans at each size trigger inline updates. */
 #include "texture_cache_update.h"
 #define TEXTURE_CACHE_RETRY_UPDATE texture_cache_update_inlined
 #include "texture_cache_allocation_retry.h"

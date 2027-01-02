@@ -210,9 +210,9 @@ static __forceinline s_replication_sent_packet *replication_packet_entities_clea
 	return 0;
 }
 
-// Writes the message for one candidate, a change that list_candidates offered, into the packet and records it there
-// if it fits. operation is an e_replication_entity_message. The first call for a packet
-// also adds the packet's record to sent_packets, which remembers what it carried until delivery or loss.
+// Writes a candidate from list_candidates if it fits. operation is an e_replication_entity_message.
+// The first call for a packet tries to add its record to sent_packets, which remembers what it carried
+// until delivery or loss. An allocation error stops further messages.
 // @retail 0x984d0
 void c_replication_entity_channel::write_item(long index, long operation, long observers, long key, long stream, long reserved_bits)
 {

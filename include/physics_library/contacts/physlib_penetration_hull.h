@@ -1,6 +1,6 @@
 /* The penetration search grows a hull from a tetrahedron to measure overlap between two convex shapes.
-   A support point lies farthest along a search direction. Each vertex is the first shape's support
-   point minus the second's in the opposite direction, both in the first shape's coordinates.
+   Each vertex is a point on the first shape minus one on the second, in the first shape's frame.
+   Expansion uses the farthest points along the face normal and its opposite, respectively.
    The first tetrahedron need not contain the origin, so the distances of the faces are signed.
    A new point replaces the faces that it lies in front of by more than a threshold. The horizon is
    the loop of edges between those faces and the faces that stay. c_physlib_penetration_hull joins

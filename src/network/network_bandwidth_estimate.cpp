@@ -141,9 +141,8 @@ void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result)
 // End the hosting measurement and save the observer's peak and smoothed rates if the sample qualifies.
 // After the minimum time, both rates must meet the estimate or the fraction of unconstrained periods
 // must be below the configured limit.
-// A period is unconstrained when more than the configured share of active channels meet their packet
-// rate targets without the budget holding them back, or meet those targets at the configured delivery
-// rate while the budget limits them.
+// An unconstrained period counts once the share of active channels meeting their packet rate targets
+// stays above the threshold for the hold time. Budget-limited channels must also meet the delivery rate.
 // @retail 0x7f2a0
 void bandwidth_estimate_end_measurement(void)
 {
@@ -203,7 +202,7 @@ void bandwidth_estimate_end_measurement(void)
 	}
 }
 
-// Starts a measurement when this machine begins to host a distributed game and ends it when the hosting ends.
+// Measures only while estimation is enabled and this machine hosts a running distributed game.
 // @retail 0x7f070
 void bandwidth_estimate_update(void)
 {
@@ -260,8 +259,8 @@ static inline void observer_pin_rate(s_network_observer *observer, long bandwidt
 // In both cases that give an estimate, the rate is at least the configured minimum.
 // Probes can also raise a measured rate. bandwidth_estimate_add_probe_result counts each probe that beats the
 // estimate by more than the configured margin. The first few, up to the configured grace count, leave the rate
-// alone. Each one after that adds a step, but never past the average rate of the probes. A new hosting
-// measurement sets the count back to zero.
+// alone. Each one after that adds a step, but never past the average rate of the probes. Saving a hosting
+// measurement resets the count.
 // The highest player count the rate supports sets the limit. Without an estimate the limit stays at 16.
 // @retail 0x7f410
 void bandwidth_estimate_recalculate(void)
@@ -322,7 +321,6 @@ void bandwidth_estimate_recalculate(void)
 			estimate = probe_rate > minimum ? probe_rate : minimum;
 		}
 
-		// Find the largest game this host can support.
 		if (estimate != NONE)
 		{
 			player_limit = 0;

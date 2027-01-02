@@ -1,8 +1,6 @@
-/* Methods that the PC version adds to the tables of virtual functions of some classes of the physics library.
-
-   The original's tables have these entries too. The matching build leaves them out, because its code names a table only
-   to store its address in a new object. In the PC version the physics world calls through the tables, so each entry has
-   to be there, and in the original's order. */
+/* Virtual methods for shapes, filters, query volumes and collision agents.
+   With GAME_BUILD the entries must follow the order used by callers that see only part of the table.
+   The matching build omits these methods. */
 
 #ifndef PHYSLIB_VIRTUAL_METHODS_H
 #define PHYSLIB_VIRTUAL_METHODS_H
@@ -128,8 +126,8 @@
 
 /* Declares the methods an agent uses to test two bodies for overlap, find their closest points,
    cast a against b and update their contacts. The optional start_collector receives contacts at the
-   start of the cast. cleanup releases the agent's contacts. is_swapped writes true if the agent takes
-   the bodies in reverse order. update_filter handles a change to the collision filter.
+   start of the cast. cleanup destroys the agent. is_swapped writes true if the agent takes
+   the bodies in reverse order. Some agents ignore filter changes in update_filter.
    Agents in other files override these methods, so the parameter types must stay as they are. */
 #define PHYSLIB_AGENT_METHODS \
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector); \

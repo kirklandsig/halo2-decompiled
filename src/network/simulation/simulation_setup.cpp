@@ -1,11 +1,11 @@
 // @flags /O2 /Gr
-/* Starts and stops the simulation, which keeps the objects and events of a network game the same on all
-   machines: it sets the shared pointers to its parts and fills the tables of entity and event definitions.
+/* Starts and stops the simulation, which shares object updates and events in a network game.
+   It sets the shared pointers to its parts and fills the tables of entity and event definitions.
    The parts are three:
    - the world (g_simulation_shared_game) holds the players, the actors and the connections to the other machines
    - the watcher (g_simulation_session_tracker) follows the machines and players of the network session for the world
-   - the registry (g_simulation_definition_registry) lists the kinds of entity, a thing whose state is kept the same
-     on all machines, such as a vehicle or the score, and of event, something that happens once, such as a shot */
+   - the registry (g_simulation_definition_registry) lists the kinds of entity whose state is shared, such as
+     a vehicle or the score, and of event, something that happens once, such as a shot */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -18,7 +18,7 @@
 // The address of the registry, an s_simulation_definition_registry, kept as a long.
 long g_simulation_definition_registry;
 
-// Clears the pointers to the world, the watcher and the definitions and marks the simulation unused.
+// If initialized, clears the world, watcher and registry pointers and marks the simulation unused.
 // @retail 0x67eb0
 void simulation_dispose(void)
 {

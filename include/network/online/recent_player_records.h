@@ -81,7 +81,7 @@ struct s_recent_player
 	byte unknown54[2];
 	union
 	{
-		signed char highest_level; /* Highest level across ranked playlists, NONE when unknown. */
+		signed char highest_level; /* Last known highest ranked level, or NONE. */
 		byte highest_level_byte;
 	};
 	byte unknown57;

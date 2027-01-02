@@ -1,10 +1,10 @@
-/* The game makes room for a new physics entity and can request that it start asleep. */
+/* The game tries to make room for a new entity and can ask that it start asleep. */
 
 #ifndef PHYSLIB_ENTITY_INSERTION_H
 #define PHYSLIB_ENTITY_INSERTION_H
 
-/* Adds an entity to the physics world. If the world has 850 entities or more, the game first tries to evict
-   objects until 846 or fewer entities remain. It spares the entity's physics component. When nothing more can go,
+/* Adds an entity to the physics world. When the game counts 850 or more entities, it tries to evict
+   objects until it counts 846 or fewer. It spares the entity's physics component. When nothing more can go,
    the console's code keeps trying. In the PC version the game can stop above 846 instead. After insertion,
    it queues sleep only if requested and the body is alone in an active, non-fixed island, the group of
    bodies it is solved with. It then checks islands marked for recovery after a change in overflow

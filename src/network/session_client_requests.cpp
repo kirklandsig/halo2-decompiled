@@ -56,7 +56,7 @@ void __stdcall session_client_update_requests(void *session_client)
 		session_client_answer_all_requests(client, _join_refusal_unavailable);
 		return;
 	}
-	/* The party host reserves places for the whole party. Each following machine must
+	/* The party host asks for places for the whole party. Each following machine must
 	   name at least one player, and every player it names must be on the roster. */
 	s_session_request *request = client->requests;
 	while (request)

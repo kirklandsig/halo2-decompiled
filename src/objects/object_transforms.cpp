@@ -109,7 +109,6 @@ inline transform4x3f *object_compute_world_transform(long object_index, transfor
 // @retail 0xba160
 transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix)
 {
-	// The axes routine receives the matrix through a pointer to the argument.
 	transform4x3f *const *matrix_reference = &matrix;
 	s_record_pool *objects = g_object_headers;
 	s_object_common_datum *object = ((s_object_header_datum *)objects->data)[object_index & k_object_pool_index_mask].object;
@@ -192,7 +191,6 @@ void object_physics_remove_from_world(long object_index)
 // @retail 0xb8890
 void __stdcall object_physics_add_to_world(long object_index)
 {
-	// The lookup reads the index through a pointer to the argument.
 	long const *index_reference = &object_index;
 	s_object_common_datum *object =
 		((s_object_header_datum *)g_object_headers->data)[*index_reference & k_object_pool_index_mask].object;
@@ -668,7 +666,7 @@ struct s_function_animation_walk
 
 /* Blends animations driven by named object values into selected node orientations.
    A value selects a frame (0 for first, 1 for last) or weights an animation that repeats with game time.
-   Adding the object index to the tick count keeps identical objects from moving in step. */
+   The object index offsets the tick count used to pick the repeating animation's frame. */
 // @retail 0xbd970 standard
 void __stdcall object_apply_function_animations(long object_index, s_render_model_default_nodes *render_model, s_animation_state *state, long node_mask, long node_count, byte *orientations)
 {
@@ -808,8 +806,8 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 	}
 }
 
-// Pushes and spins an object: applies the velocity change and the spin to the movable bodies of its outermost parent, or
-// to its own if it has none. Nothing happens unless the object and that parent both have a physics component.
+// Pushes and spins the root's movable bodies. A node on the root can select one body. Rotation lock blocks spin.
+// Both the object and its root need a physics component.
 // Only a hit on the component's main body, the one that gives the object its place, wakes the object that owns the
 // component, requests its update after physics and stores both velocities on it.
 // @retail 0xb7880

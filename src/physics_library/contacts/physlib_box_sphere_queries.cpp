@@ -39,8 +39,8 @@ void __cdecl physlib_box_sphere_penetrations(s_physlib_sphere_box_body const *bo
 }
 
 // Reports the contact between the box and the sphere to the collector, with the point on the sphere.
-// Outside the box, separation may equal the tolerance. For a sphere center inside or on the box,
-// the nearest face supplies the normal without a tolerance test.
+// The gap may equal tolerance. For a center in or on the unrounded box, the nearest face
+// supplies the normal without a tolerance test.
 // @retail 0x2f25e0
 void c_physlib_box_sphere_agent::get_closest_points(void const *box_body, void const *sphere_body, void const *input, void *collector)
 {

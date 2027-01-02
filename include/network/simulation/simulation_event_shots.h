@@ -78,7 +78,7 @@ CHECK_OFFSET(s_weapon_fire_event_data, target_marker_index, 0x40);
 struct s_collision_test_result;
 
 /* Reports a shot from the host or the controlling player's client. A carried weapon needs an inventory slot.
-   A barrel in _weapon_projectile_local mode fires from trigger controls alone and sends no shot event.
+   A barrel in _weapon_projectile_local mode sends no shot event.
    The host must own the source entity and skips the player's machine if known. A client needs a received
    source entity and a local player. target_index is an object that the projectile hit in its first move, or NONE.
    With such an object, point is the projectile's position after that move, relative to the struck node.

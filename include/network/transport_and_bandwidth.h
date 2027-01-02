@@ -46,9 +46,9 @@ struct s_estimate_configuration
 	long minimum_measurement_time; /* milliseconds */
 	/* Limit for the fraction of unconstrained periods in a hosting measurement. If either the peak
 	   or the smoothed rate falls below the estimate, the fraction must be below this limit to save
-	   the sample. A period is unconstrained when enough active channels meet their packet rate
-	   targets. A channel limited by the bandwidth budget must also meet the required delivery rate
-	   to count. network_observer_get_bandwidth reports the fraction. */
+	   the sample. An unconstrained period needs enough active channels meeting packet rate targets
+	   for the hold time. Budget-limited channels must also meet the delivery rate.
+	   network_observer_get_bandwidth reports the fraction. */
 	real maximum_unconstrained_fraction;
 	long probe_grace_count; /* faster probes that change nothing yet */
 	long probe_growth_margin; /* how far a probe must beat the estimate to count */
@@ -60,9 +60,8 @@ struct s_estimate_configuration
 struct s_transport_and_bandwidth_globals
 {
 	byte is_address_cache_ready; /* set once startup has cleared the addresses and keys below. transport_get_random_bytes then uses the network library */
-	/* Tells that the query for the title address has finished and need not be repeated */
+	/* A successful lookup stops further queries until the address is forgotten. */
 	bool is_title_address_resolved;
-	/* Tells whether the title has a network address */
 	bool has_own_address;
 	/* Holds the full network address of this console as other consoles need it */
 	byte title_xnet_address[k_xnet_address_bytes];
@@ -80,7 +79,6 @@ struct s_transport_and_bandwidth_globals
 	/* Holds up to 32 simultaneous QoS lookups. */
 	s_record_pool *qos_attempts;
 	long unknown_between_qos_and_estimator;
-	/* Tells whether the bandwidth estimate has been set up */
 	bool is_estimator_initialized;
 	byte padding_before_observer[3];
 	/* Points to the network observer whose traffic is measured and which receives the estimate */

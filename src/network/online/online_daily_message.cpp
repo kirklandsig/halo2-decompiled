@@ -66,7 +66,6 @@ static inline void file_ref_set_name(s_file_location *reference, char const *nam
 	reference->flags |= _file_reference_flag_is_file;
 }
 
-// Gives the file that the message is kept in.
 // @retail 0x8ca00
 void message_of_the_day_get_file(s_file_location *file)
 {
@@ -86,7 +85,7 @@ bool message_of_the_day_available(void)
 }
 
 // Saves the message and the list of lines in the game language and returns whether both were written.
-// Sets the game language from the console if it is unset. A failed write deletes the file.
+// Uses the console language if unset. Tries to delete the file on open or write failure.
 // @retail 0x8c900
 bool __stdcall message_of_the_day_save(const s_daily_message_data *data)
 {
@@ -207,8 +206,8 @@ s_online_file_definition g_message_of_the_day_definition =
 	message_of_the_day_skip_retry, NULL, message_of_the_day_received
 };
 
-// Unpacks the downloaded message, saves it to the file and returns whether that succeeded. The unpacked data must
-// have the size of an s_daily_message_data.
+// Unpacks the downloaded message, saves it to the file and returns whether that succeeded. The block header
+// must give the size of an s_daily_message_data.
 // @retail 0x8c790
 bool __stdcall message_of_the_day_received(s_pending_request *request)
 {

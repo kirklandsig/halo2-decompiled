@@ -8,8 +8,8 @@
 #include "simulation_view_records.h"
 #include "simulation_event_dispatch_and_controls.h"
 
-// Returns true if two updates have actions for the same players and each compared value differs by less than one
-// step of its encoding. player_action_copy_if_close compares facing angles, movement, trigger pressures and
+// Returns true if the player masks match and each difference is less than one step, allowing for a full turn
+// in yaw. player_action_copy_if_close compares facing angles, movement, trigger pressures and
 // targeting scores. It ignores the buttons and the other fields.
 // With matching masks, each close action in the destination takes the compared values from the source. The first
 // mismatch stops further comparisons and leaves earlier copies in place.

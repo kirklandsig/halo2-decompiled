@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Collision queries between a multiray shape (a set of line segments) and a convex shape, without keeping an agent.
 // The closest point queries test each ray where it stands and report its hit. Both body orders share these ray tests.
-// The linear cast moves the convex body along a path and finds where it meets the rays.
+// The convex body's cast needs a ray hit at the starting position.
 #include "physlib_agent_queries.h"
 #include "physlib_reversed_collectors.h"
 #include "physlib_reversed_cast.h"

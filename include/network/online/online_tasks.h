@@ -16,10 +16,10 @@
    though the wait screen has a title and a description for each of them. */
 enum e_online_task_kind
 {
-	_online_task_type_logon,                      /* lasts as long as anybody is signed in */
+	_online_task_type_logon,                      /* shared logon, closed last at sign-out */
 	_online_task_type_change_users,               /* adds a user to the logon or takes one out */
-	_online_task_type_friends,                    /* the friends service, shared by all controllers. Restarted on
-	                                                 failure unless the service is disconnected. */
+	_online_task_type_friends,                    /* shared friends service. Retries on errors other than
+	                                                 k_online_error_not_connected. */
 	_online_task_type_friends_enumerate,          /* the friends of one user */
 	_online_task_type_friend_request,
 	_online_task_type_friend_request_by_name,

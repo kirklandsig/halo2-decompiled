@@ -190,11 +190,10 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
 	return result;
 }
 
-/* The connection that sends game results to an upload server. Startup constructs it and clears the 0x1c bytes
-   that follow it in memory, which include g_upload_storage. */
+/* The connection that sends game results to an upload server. It starts idle. */
 s_http_connection g_online_result_upload_connection;
 
-word g_online_result_upload_port; /* 1000 in network byte order from the start (port_startup_values.h) */
+word g_online_result_upload_port; /* GAME_BUILD sets it to htons(1000) in port_startup_values.h */
 extern char const g_online_result_upload_path_literal[] = "/upload_server/stats.ashx";
 char const *g_online_result_upload_path = g_online_result_upload_path_literal;
 
@@ -294,7 +293,7 @@ static inline long storage_facility(long kind)
 }
 
 /* Maps a transfer error to an e_online_storage_status. Group 2 includes running out of memory.
-   What the other numbered codes mean and what each group represents are unknown.
+   A download error in group 5 sets a flag on the request.
    online_file_task_finished sorts the errors the same way. */
 static __forceinline long storage_error(HRESULT error)
 {
@@ -449,7 +448,6 @@ long online_storage_upload_from_memory(long owner_kind, long controller, struct 
 	long facility = storage_facility(owner_kind);
 	wchar_t path[k_storage_path_length];
 	dword path_size = k_storage_path_length;
-	// The game resolves the destination before reserving a task.
 	if (online_storage_build_server_path(owner_kind, owner, filename, path, &path_size))
 	{
 		long task_index = online_task_new_if_logged_on();

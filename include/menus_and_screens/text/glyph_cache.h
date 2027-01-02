@@ -28,7 +28,7 @@ union s_font_render_cursor
 	} fields;
 };
 
-/* Cached entries run from oldest up to but excluding cursor.fields.next. One slot stays free so
+/* Slots in [oldest, cursor.fields.next) may be clear. One slot stays free so
    equal indices mean the ring is empty. The cursor's x and the row's y give the next position in
    the bitmap. Both coordinates start at 1. line_height includes one pixel below the tallest character. */
 struct s_glyph_cache

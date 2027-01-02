@@ -34,7 +34,7 @@ enum
 	k_impact_object_count = 1
 };
 
-// Tells whether this machine sends host events. Only the two client modes leave them to the host.
+// Returns false only for clients. The impact sender also checks for distributed play.
 PRIVATE inline bool event_mode_sends(long mode)
 {
 	switch (mode)
@@ -47,7 +47,6 @@ PRIVATE inline bool event_mode_sends(long mode)
 	}
 }
 
-// The object with this index, and the same read as a unit.
 #define EVENT_OBJECT(index) OBJECT_DATUM_AT(index)
 #define EVENT_UNIT(index) ((s_unit_record *)EVENT_OBJECT(index))
 
@@ -227,7 +226,6 @@ void simulation_event_send_weapon_fire(
 							}
 						}
 					}
-					// The senders take the address of the object indices as a long.
 					simulation_event_send_excluding_player(excluded_player, _simulation_event_weapon_fire,
 						k_shot_object_count, (long)object_indices, sizeof(shot), &shot,
 						g_network_configuration.simulation_event_settings[_simulation_event_weapon_fire].send_timeout);

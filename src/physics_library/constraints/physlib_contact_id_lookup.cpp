@@ -42,7 +42,6 @@ void s_physlib_contact_id_array::collect(s_physlib_growable_array *out) const
 	}
 }
 
-// Appends every contact id in use to out.
 // @retail 0x318fa0
 void c_physlib_contact_constraint_manager::collect(s_physlib_growable_array *out) const
 {

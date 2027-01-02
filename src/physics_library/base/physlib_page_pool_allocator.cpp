@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 /* The physics library pools blocks of up to 8192 bytes on free lists grouped by size.
-   allocate_block serves every request. It takes a free block of the right size class or cuts a new batch
+   allocate_block takes a free block of the right size class or cuts a new batch
    from a page. Small blocks share pages across size classes. Larger blocks use a page per batch.
-   allocate and allocate_aligned call it and put a header in front of the block, so that the caller can free
+   allocate and allocate_aligned call it and put a header before the returned address, so the caller can free
    the block without its size. release_block has no header to read and needs the size.
    get_statistics reports page and block usage. print_statistics only says that statistics are disabled. */
 
@@ -50,7 +50,7 @@ void __cdecl physlib_pool_on_oversized_free(void *address)
 void (__cdecl *g_physlib_pool_oversized_free_handler)(void *address) = physlib_pool_on_oversized_free;
 
 /* Writes a message to the stream saying that statistics are disabled.
-   get_statistics still returns the pool counters. */
+   get_statistics still reports usage. */
 // @retail 0x22c720
 void c_physlib_page_pool_allocator::print_statistics(long stream)
 {

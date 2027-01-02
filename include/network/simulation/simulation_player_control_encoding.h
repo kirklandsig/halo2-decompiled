@@ -14,7 +14,7 @@ enum
 	k_angular_speed_bits = 8
 };
 
-/* The speeds that the messages can hold: linear in world units and angular in radians per second. */
+/* Linear speed is in world units per second and angular speed in radians per second. */
 #define k_motion_minimum_speed 0.03f
 #define k_motion_maximum_speed 350.0f
 #define k_motion_maximum_angular_speed 30.0f

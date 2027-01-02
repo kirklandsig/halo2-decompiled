@@ -115,7 +115,7 @@ void matchmaking_follow_party_host(c_session_state *context)
 // Returns true when this machine requests entry to the game or its postgame screen, asks the match
 // to start or reports that the party host has lost control of the match.
 // A request to join the party host's match session alone leaves the result false.
-// A match that is starting or in play leads to the game. A finished match leads to the postgame screen.
+// Only a live match this machine is not leaving can lead to the game or the postgame screen.
 // If there is nothing to enter and no change of state is pending, the party host asks the match to start.
 // This machine must host the match too, or matchmaking ends. Other party members keep following
 // the party host while they wait.
@@ -154,8 +154,8 @@ bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state
 // Returns true when the party host switches to waiting for the match to start or resumes searching.
 // The party host waits for every party player to appear in the match roster. The others follow the party host.
 // If the match disappears or the transfer times out, the host resumes searching.
-// If the active search still has a result for this match with a measured round trip time,
-// the host marks it as seen so the search skips it.
+// An active search marks the match as seen if it has a measured round trip time.
+// Later queries skip it if there was room to save its ID.
 // @retail 0x712d0
 bool matchmaking_update_party_transfer(c_session_state_matchmaking *state)
 {
@@ -199,8 +199,8 @@ bool matchmaking_update_party_transfer(c_session_state_matchmaking *state)
 
 // Waits for another host to start the match and returns true on a request to enter the game or its
 // postgame screen, or on a change of match or party mode.
-// If this machine becomes the match host, it puts the match in departure mode, which asks the members
-// to leave it, unless the match is already departing, disbanding or changing hosts.
+// If this machine hosts the match while waiting with no state change pending, it requests departure
+// unless the match is already departing, disbanding or changing hosts.
 // The party session survives, and the party host resumes the search on departure or loss of the match.
 // @retail 0x71390
 bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *state)
